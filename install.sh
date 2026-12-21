@@ -1,0 +1,32 @@
+#!/bin/sh
+# Tunnel Guard for OPNsense: fetch the release package, check it, install it.
+#   fetch -o - https://raw.githubusercontent.com/igortoledo007/opnsense-tunnel-guard/main/install.sh | sh
+# Remove with: pkg delete os-tunnel-guard (untick the tunnels and Apply first).
+
+main() {
+	V=0.4.4
+	SUM=caa594f9a585508aa1cdeb3c44991d04a7a9c224aee424324a2f21d83f9b46db
+	BASE=${TG_BASE:-https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V}
+	P=os-tunnel-guard-$V.pkg
+
+	[ "$(id -u)" = 0 ] || { echo "run this as root" >&2; exit 1; }
+	[ -x /usr/local/sbin/opnsense-version ] || { echo "this is not an OPNsense system" >&2; exit 1; }
+	have=$(pkg query %v os-tunnel-guard 2>/dev/null)
+	if [ "$have" = "$V" ]; then echo "os-tunnel-guard $V is already installed"; exit 0; fi
+
+	T=$(mktemp -d /tmp/tunnelguard.XXXXXX) || exit 1
+	trap 'rm -rf "$T"' EXIT
+	fetch -q -o "$T/$P" "$BASE/$P" || { echo "download failed, nothing installed" >&2; exit 1; }
+	[ "$(sha256 -q "$T/$P")" = "$SUM" ] || { echo "checksum mismatch, nothing installed" >&2; exit 1; }
+
+	if [ -n "$have" ]; then
+		echo "updating os-tunnel-guard $have -> $V"
+		pkg add -f "$T/$P" || exit 1
+	else
+		pkg add "$T/$P" || exit 1
+	fi
+	if pkg info -e os-cache; then configctl webgui restart >/dev/null 2>&1; fi
+	echo "installed: VPN: WireGuard: Tunnel Guard (tick a tunnel and Apply; nothing changes before that)"
+}
+
+main "$@"

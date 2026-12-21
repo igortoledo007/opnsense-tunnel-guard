@@ -49,7 +49,14 @@ None of these providers offers this officially for a tunnel configured by hand i
 The plugin is not in the official repository, so it does not appear under System: Firmware: Plugins until it is
 installed by hand. Take a configuration backup first (System: Configuration: Backups).
 
-1. On the firewall, as root (console or SSH, option 8):
+1. On the firewall, as root (console or SSH, option 8), one line:
+
+   ```sh
+   fetch -o - https://raw.githubusercontent.com/igortoledo007/opnsense-tunnel-guard/main/install.sh | sh
+   ```
+
+   [install.sh](install.sh) downloads the release package, checks it against the checksum written in the script and
+   installs it (or updates an older version). The same thing by hand:
 
    ```sh
    V=0.4.4
@@ -68,7 +75,7 @@ installed by hand. Take a configuration backup first (System: Configuration: Bac
 4. In **Activity**, wait for `post-quantum key active`. The tunnel stops for a few seconds.
 5. Only then tick the next one, or Quantum Lockdown.
 
-**Update**: the same steps with `pkg add -f`. Keys and Quantum Lockdown stay in place. If the web GUI still shows the old
+**Update**: the same line, or the steps by hand with `pkg add -f`. Keys and Quantum Lockdown stay in place. If the web GUI still shows the old
 pages afterwards (it does with os-cache installed), run `configctl webgui restart`.
 
 **Remove**: untick everything and Apply, then `pkg delete os-tunnel-guard`. The tunnels go back to the classical handshake.
