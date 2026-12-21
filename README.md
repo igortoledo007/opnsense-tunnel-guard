@@ -52,7 +52,7 @@ installed by hand. Take a configuration backup first (System: Configuration: Bac
 1. On the firewall, as root (console or SSH, option 8):
 
    ```sh
-   V=0.4.3
+   V=0.4.4
    cd /tmp
    fetch https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V/os-tunnel-guard-$V.pkg
    fetch https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V/os-tunnel-guard-$V.pkg.sha256
@@ -90,8 +90,10 @@ Never let both manage the same tunnel.
   Quantum Lockdown on, ten without. Until then packets can leave with a classical handshake.
 - No key from the provider means no traffic while Quantum Lockdown is on. An expired Proton VPN certificate counts too.
 - A failed key exchange can leave the tunnel without a handshake for about 30 seconds.
-- After a failed key exchange the next try waits for the retry time of the tunnel (10 minutes by default). With Quantum
-  Lockdown on, the tunnel stays blocked meanwhile. The refresh button of the tunnel on the Monitor tab tries at once.
+- After a failed key exchange the next try comes after 30 seconds, and the wait doubles with each failure up to the
+  retry time of the tunnel (5 or 10 minutes by default). A failure that took the tunnel down for a moment (key applied,
+  no handshake) starts at 2 minutes. With Quantum Lockdown on, the tunnel stays blocked meanwhile. The refresh button of
+  the tunnel on the Monitor tab tries at once.
 - Mullvad replaces the private key of the interface with an ephemeral one, so the instance name is empty on the
   WireGuard status page. This is expected.
 - Mullvad's relay API has no certificate. The provider column relies on it answering and on the tunnel address.

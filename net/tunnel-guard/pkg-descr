@@ -9,6 +9,11 @@ WWW: https://github.com/igortoledo007/opnsense-tunnel-guard
 Plugin Changelog
 ================
 
+0.4.4
+
+* Key exchange: retry 30 seconds after a failure, doubling up to the retry time
+* Retry at once when a dead tunnel comes back
+
 0.4.3
 
 * First public release

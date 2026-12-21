@@ -21,7 +21,9 @@ WAIT=$(num "$(manifest "$provider" wait)" 30)
 RENEW=$(num "$(manifest "$provider" renew)" 0)
 service=${6:--}; [ "$service" = - ] && service=$(manifest "$provider" service)
 server=${7:--}; [ "$server" = - ] && server=
-FAIL=$TG_RUN/$dev.fail          # time of the last failed negotiation
+FAIL=$TG_RUN/$dev.fail          # "time wait kind" of the last failed negotiation
+FIRST=30                        # first wait after a failure that left the tunnel alone; doubles up to RETRY
+FIRST_APPLY=120                 # the same after one that cost the tunnel its traffic
 DOWN=$TG_RUN/$dev.down          # "since last-recreate attempts" while there is no handshake
 
 [ -r "$P/manifest" ] || { state failed "unknown provider $provider"; exit 0; }
@@ -87,23 +89,38 @@ else
 		fi
 		exit 0
 	fi
-	[ -e "$DOWN" ] && { event ok "tunnel is up again"; rm -f "$DOWN"; }
+	if [ -e "$DOWN" ]; then
+		event ok "tunnel is up again"; rm -f "$DOWN"
+		# a negotiation that failed over a dead tunnel says nothing about a live one.
+		# Not after a failed apply: that one took the tunnel down itself, and would loop.
+		[ "$(cut -d ' ' -f 3 "$FAIL" 2>/dev/null)" != n ] || rm -f "$FAIL"
+	fi
 fi
 
 if [ "$(manifest "$provider" negotiate no)" != yes ]; then
 	state monitor "tunnel up, the provider has no key exchange"
 	exit 0
 fi
-last=$(num "$(cat "$FAIL" 2>/dev/null)" 0)
-[ $((t - last)) -ge "$RETRY" ] || exit 0
+# back-off: FIRST seconds after the first failure, twice as long after each one, RETRY at most.
+# A file with the time only (0.4.3 and older) waits RETRY.
+last=0; hold=0
+[ -s "$FAIL" ] && read -r last hold _kind < "$FAIL"
+last=$(num "$last" 0); hold=$(num "$hold" "$RETRY")
+[ $((t - last)) -ge "$hold" ] || exit 0
 
 T=$(mktemp -d /tmp/tunnelguard.XXXXXX) || exit 1
 trap 'rm -rf "${T:?}"' EXIT
 trap 'exit 1' INT TERM
+# failed <text> <n|a>: n, the tunnel was not touched; a, the key was applied and taken back
 failed() {
-	now > "$FAIL"
-	event error "$1"
-	if [ -n "$renewing" ]; then state active "renewal failed, keeping the current key: $1" "$node"; else state failed "$1" "$node"; fi
+	_w=$(($(num "$(cut -d ' ' -f 2 "$FAIL" 2>/dev/null)" 0) * 2))
+	if [ "$2" = a ]; then _b=$FIRST_APPLY; else _b=$FIRST; fi
+	[ "$_w" -ge "$_b" ] || _w=$_b
+	[ "$_w" -le "$RETRY" ] || _w=$RETRY
+	echo "$(now) $_w $2" > "$FAIL"
+	_m="$1, next try in ${_w}s"
+	event error "$_m"
+	if [ -n "$renewing" ]; then state active "renewal failed, keeping the current key: $_m" "$node"; else state failed "$_m" "$node"; fi
 }
 node=
 export TG_DEV="$dev" TG_CONF="$conf" TG_FIB="$fib" TG_SERVICE="$service" TG_SERVER="$server" TG_TMP="$T" TG_DB TG_LIBEXEC
@@ -120,7 +137,7 @@ get() { sed -n "s/^$1=//p" "$T/out" | head -1; }
 psk=$(get psk); key=$(get private-key); node=$(get node); detail=$(get detail)
 valid() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'; }
 if [ $rc -ne 0 ] || ! valid "$psk" || { [ -n "$key" ] && ! valid "$key"; }; then
-	failed "negotiation failed: $(clean "$(tail -2 "$T/err")") (exit $rc), next try in ${RETRY}s"
+	failed "negotiation failed: $(clean "$(tail -2 "$T/err")") (exit $rc)" n
 	exit 0
 fi
 
@@ -143,7 +160,7 @@ else
 	# the key comes from a file: an argument would show in the process list
 	awk 'NR == FNR {k = $0; next} {print} /^PublicKey/ {print "PresharedKey = " k}' "$T/psk" "$conf" > "$T/conf"
 	recreate "$T/conf"
-fi || { failed "could not apply the key, back to classical"; classical; exit 0; }
+fi || { renewing=; failed "could not apply the key, back to classical" a; classical; exit 0; }
 mark "$psk" "$t0"
 rm -f "$T/psk" "$T/key" "$T/conf" "$T/out"; psk=; key=
 # the handshake only counts if the key is still there: OPNsense or a person may
@@ -155,7 +172,7 @@ if wait_hs "$t0" "$WAIT" && hs=$(($(ms) - h0)) && ours; then
 	state active "$detail" "$node" "$took" "$hs"
 else
 	renewing=
-	failed "no handshake with the new key, back to classical"
+	failed "no handshake with the new key, back to classical" a
 	classical
 fi
 exit 0

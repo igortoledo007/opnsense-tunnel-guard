@@ -73,7 +73,7 @@
         <label>Retry after (s)</label>
         <type>text</type>
         <advanced>true</advanced>
-        <help>Seconds between attempts after a failure. Empty: default of the provider.</help>
+        <help>Longest wait between attempts after a failure. The first retry of a key exchange comes after 30 seconds and the wait doubles from there, up to this value. Empty: default of the provider.</help>
         <grid_view><visible>false</visible></grid_view>
     </field>
     <field>

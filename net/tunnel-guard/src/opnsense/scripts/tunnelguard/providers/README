@@ -10,7 +10,7 @@ manifest, key=value:
   endpoint   regular expression: host name of the peer that identifies the provider
   sharedfib  yes: two tunnels need different routing tables (same in-tunnel address)
   wait       seconds to wait for the handshake with the new key
-  retry      seconds to wait after a failure
+  retry      longest wait after a failure (the first waits are shorter and double)
   renew      seconds after which the key is negotiated again; 0: only when lost
 
 identify asks the server at the other end whether it is this provider, prints its name

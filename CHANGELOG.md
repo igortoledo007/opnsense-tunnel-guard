@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.4 - 2026-12-21
+
+- Key exchange: after a failure the next try comes after 30 seconds and the wait doubles up to the retry time of the
+  tunnel, instead of the full retry time (10 minutes with Mullvad) from the first failure on. With Quantum Lockdown a
+  short failure no longer keeps the tunnel blocked for that long. A failure that cost the tunnel its traffic (key
+  applied, no handshake) starts at 2 minutes.
+- A tunnel that comes back after being down retries the key exchange at once when the last failure was a negotiation
+  over the dead tunnel.
+- "Retry after" is now the longest wait, not the only one.
+
 ## 0.4.3 - 2026-12-21
 
 Result of a second review of the code that was running, with stability and cost in mind.
