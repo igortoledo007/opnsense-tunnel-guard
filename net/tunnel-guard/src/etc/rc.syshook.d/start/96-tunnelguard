@@ -1,0 +1,5 @@
+#!/bin/sh
+
+# do not wait for the cron job after a boot: Quantum Lockdown keeps tunnels
+# blocked until the monitor has a key
+configctl -dq tunnelguard start

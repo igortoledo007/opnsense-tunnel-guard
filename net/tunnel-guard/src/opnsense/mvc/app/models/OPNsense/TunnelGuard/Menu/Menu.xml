@@ -1,0 +1,7 @@
+<menu>
+    <VPN>
+        <WireGuard>
+            <TunnelGuard VisibleName="Tunnel Guard" order="45" url="/ui/tunnelguard/"/>
+        </WireGuard>
+    </VPN>
+</menu>

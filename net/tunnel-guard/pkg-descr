@@ -1,0 +1,14 @@
+Watches WireGuard client tunnels, recreates the peer when one stays down and
+negotiates post-quantum pre-shared keys with the VPN providers that support
+it. Quantum Lockdown optionally blocks a tunnel until such a key is in use.
+Interfaces are never restarted. Experimental and unofficial: not affiliated
+with OPNsense or with any VPN provider.
+
+WWW: https://github.com/igortoledo007/opnsense-tunnel-guard
+
+Plugin Changelog
+================
+
+0.4.2
+
+* First public release

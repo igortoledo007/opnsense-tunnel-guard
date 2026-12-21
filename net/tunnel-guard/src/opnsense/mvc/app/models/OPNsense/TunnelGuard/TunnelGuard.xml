@@ -1,0 +1,76 @@
+<model>
+    <mount>//OPNsense/tunnelguard</mount>
+    <description>WireGuard tunnel monitoring and post-quantum keys</description>
+    <version>0.4.2</version>
+    <items>
+        <general>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+        </general>
+        <tunnels>
+            <tunnel type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <instance type="ModelRelationField">
+                    <Model>
+                        <template>
+                            <source>OPNsense.Wireguard.Server</source>
+                            <items>servers.server</items>
+                            <display>name</display>
+                        </template>
+                    </Model>
+                    <Required>Y</Required>
+                    <ValidationMessage>Choose a WireGuard instance.</ValidationMessage>
+                    <Constraints>
+                        <check001>
+                            <ValidationMessage>This WireGuard instance already has an entry.</ValidationMessage>
+                            <type>UniqueConstraint</type>
+                        </check001>
+                    </Constraints>
+                </instance>
+                <provider type=".\ProviderField">
+                    <Required>Y</Required>
+                    <Default>generic</Default>
+                </provider>
+                <killswitch type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </killswitch>
+                <service type="NetworkField">
+                    <NetMaskAllowed>N</NetMaskAllowed>
+                    <AddressFamily>ipv4</AddressFamily>
+                </service>
+                <server type="HostnameField">
+                    <IpAllowed>N</IpAllowed>
+                </server>
+                <cert type="TextField">
+                    <Mask>/^\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----\s*$/</Mask>
+                    <ValidationMessage>A single certificate in PEM format is expected.</ValidationMessage>
+                </cert>
+                <ca type="TextField">
+                    <Mask>/^(\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----\s*)+$/</Mask>
+                    <ValidationMessage>One or more certificates in PEM format are expected.</ValidationMessage>
+                </ca>
+                <fib type="IntegerField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>15</MaximumValue>
+                </fib>
+                <stale type="IntegerField">
+                    <MinimumValue>180</MinimumValue>
+                    <MaximumValue>86400</MaximumValue>
+                </stale>
+                <retry type="IntegerField">
+                    <MinimumValue>60</MinimumValue>
+                    <MaximumValue>86400</MaximumValue>
+                </retry>
+                <description type="DescriptionField"/>
+            </tunnel>
+        </tunnels>
+    </items>
+</model>

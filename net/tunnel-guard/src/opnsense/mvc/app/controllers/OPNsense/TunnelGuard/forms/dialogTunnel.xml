@@ -1,0 +1,84 @@
+<form>
+    <field>
+        <id>tunnel.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <grid_view><width>6em</width><type>boolean</type><formatter>rowtoggle</formatter></grid_view>
+    </field>
+    <field>
+        <id>tunnel.instance</id>
+        <label>WireGuard instance</label>
+        <type>dropdown</type>
+        <help>Instance from VPN: WireGuard: Instances, with exactly one peer, persistent keepalive and no static pre-shared key.</help>
+    </field>
+    <field>
+        <id>tunnel.provider</id>
+        <label>Provider</label>
+        <type>dropdown</type>
+        <help>Generic only watches the tunnel and recreates the peer when it stays down. The others also negotiate a post-quantum pre-shared key.</help>
+    </field>
+    <field>
+        <id>tunnel.killswitch</id>
+        <label>Quantum Lockdown (post-quantum only)</label>
+        <type>checkbox</type>
+        <help>Kill switch: block all traffic of this tunnel, in both directions, whenever the post-quantum key is not in use: at boot, while it is negotiated, after a failure, when the certificate expires. Only the key exchange and the gateway monitoring still pass. The tunnel stays blocked for as long as the provider does not deliver a key. This covers the tunnel only: what your rules do with the traffic when its gateway is down (for example send it to the WAN) is not changed.</help>
+        <grid_view><width>12em</width><type>boolean</type><formatter>boolean</formatter></grid_view>
+    </field>
+    <field>
+        <id>tunnel.service</id>
+        <label>Service address</label>
+        <type>text</type>
+        <help>Address of the provider's key service inside the tunnel. When empty: 10.64.0.1 for Mullvad, 10.2.0.1 for Proton VPN. Not used by the others.</help>
+        <grid_view><visible>false</visible></grid_view>
+    </field>
+    <field>
+        <id>tunnel.server</id>
+        <label>Server name</label>
+        <type>text</type>
+        <help>Host name of the server. Surfshark: taken from the peer when empty. Proton VPN: discovered through the tunnel when empty.</help>
+        <grid_view><visible>false</visible></grid_view>
+    </field>
+    <field>
+        <id>tunnel.cert</id>
+        <label>Client certificate</label>
+        <type>textbox</type>
+        <help>Proton VPN only: certificate issued by Proton for the key of this instance, requested with the post-quantum option (PEM).</help>
+        <grid_view><ignore>true</ignore></grid_view>
+    </field>
+    <field>
+        <id>tunnel.fib</id>
+        <label>Routing table</label>
+        <type>text</type>
+        <help>Each Proton VPN tunnel needs a table of its own (1, 2, ...); 0 is the main one.</help>
+        <grid_view><visible>false</visible></grid_view>
+    </field>
+    <field>
+        <id>tunnel.ca</id>
+        <label>Root certificates</label>
+        <type>textbox</type>
+        <advanced>true</advanced>
+        <help>PEM. When empty, the ones that come with the provider are used.</help>
+        <grid_view><ignore>true</ignore></grid_view>
+    </field>
+    <field>
+        <id>tunnel.stale</id>
+        <label>Down after (s)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Seconds without a handshake before the peer is recreated. Empty: 300. WireGuard itself gives up a session after 180.</help>
+        <grid_view><visible>false</visible></grid_view>
+    </field>
+    <field>
+        <id>tunnel.retry</id>
+        <label>Retry after (s)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Seconds between attempts after a failure. Empty: default of the provider.</help>
+        <grid_view><visible>false</visible></grid_view>
+    </field>
+    <field>
+        <id>tunnel.description</id>
+        <label>Description</label>
+        <type>text</type>
+    </field>
+</form>

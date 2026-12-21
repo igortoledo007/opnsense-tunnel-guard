@@ -1,0 +1,10 @@
+title=Proton VPN
+negotiate=yes
+requires=cert
+service=10.2.0.1
+sharedfib=yes
+wait=25
+retry=300
+renew=0
+port=65433
+address=/^10\.2\.0\.2\//

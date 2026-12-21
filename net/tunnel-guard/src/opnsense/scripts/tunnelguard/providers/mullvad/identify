@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Igor Toledo
+#
+# The relay API answers inside the tunnel. It has no certificate, so it only
+# counts together with a tunnel address of Mullvad's range.
+A=10.64.0.1
+case $TG_ADDRESS in 10.6[4-9].*|10.[7-9][0-9].*|10.1[01][0-9].*|10.12[0-7].*) ;; *) exit 1 ;; esac
+setfib "$TG_FIB" route -q -n add -host "$A" -iface "$TG_DEV" >/dev/null 2>&1 || exit 1
+trap 'setfib "$TG_FIB" route -q -n delete -host "$A" >/dev/null 2>&1' EXIT
+setfib "$TG_FIB" nc -z -s "$TG_SRC" -w 5 "$A" 1337 >/dev/null 2>&1 && echo "${TG_ENDPOINT%:*}"

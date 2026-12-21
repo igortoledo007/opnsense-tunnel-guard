@@ -1,0 +1,10 @@
+if [ -z "${PKG_UPGRADE:-}" ]; then
+	/usr/local/etc/rc.d/configd restart > /dev/null 2>&1
+	/usr/local/sbin/configctl cron restart > /dev/null 2>&1
+	/usr/local/sbin/configctl filter reload > /dev/null 2>&1
+	for table in $(/sbin/pfctl -q -s Tables | grep '^tg_pq_wg'); do
+		/sbin/pfctl -q -t "$table" -T kill
+	done
+	rm -rf /usr/local/etc/tunnelguard /var/run/tunnelguard
+fi
+true

@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Igor Toledo
+#
+# The local agent inside the tunnel must show a certificate of the Proton VPN root.
+# Only asked in a tunnel with the address all manual configurations have.
+A=10.2.0.1
+[ "$TG_ADDRESS" = 10.2.0.2 ] || exit 1
+setfib "$TG_FIB" route -q -n add -host "$A" -iface "$TG_DEV" >/dev/null 2>&1 || exit 1
+trap 'setfib "$TG_FIB" route -q -n delete -host "$A" >/dev/null 2>&1' EXIT
+out=$(echo | timeout 8 setfib "$TG_FIB" openssl s_client -connect "$A:65433" -bind "$TG_SRC" -groups X25519MLKEM768 \
+	-CAfile "$TG_CA" -verify_return_error 2>/dev/null)
+name=$(echo "$out" | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null | tr ', ' '\n\n' | sed -n 's/^DNS://p; s/^.*CN=//p' |
+	grep -E '^[a-z0-9.-]+\.protonvpn\.net$' | sort | awk '/^node-/ {print; f = 1; exit} {l = $0} END {if (!f) print l}')
+[ -n "$name" ] && echo "$name"

@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Igor Toledo
+#
+# Surfshark: X25519 + Kyber768 (round 3) with an ML-DSA-87 signed answer, over
+# HTTPS to the server's public address, port 27000, OUTSIDE the tunnel.
+# Not an official option for manual configurations. Not tested with a real account.
+BIN=$TG_LIBEXEC/pqsurf
+die() { echo "$1" >&2; exit 1; }
+[ -x "$BIN" ] || die "helper pqsurf not found"
+[ -r "$TG_CA" ] || die "no root certificate"
+name=$TG_SERVER
+[ -n "$name" ] || name=$(sed -n 's/^Endpoint *= *//p' "$TG_CONF" | head -1 | sed 's/:[0-9]*$//')
+case $name in
+*[!a-z0-9.-]*|'') die "server name unknown" ;;
+*[a-z]*) ;;
+*) die "the peer has an address instead of a name: fill in the server name" ;;
+esac
+PSK=$("$BIN" -wg-conf "$TG_CONF" -server "${TG_ENDPOINT%:*}:27000" -server-name "$name" -root "$TG_CA") || exit 1
+echo "psk=$PSK"
+echo "node=$name"
+echo "detail=X25519+Kyber768, ML-DSA-87"

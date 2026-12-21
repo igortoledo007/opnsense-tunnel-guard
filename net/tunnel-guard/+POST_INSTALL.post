@@ -1,0 +1,6 @@
+/usr/local/sbin/configctl tunnelguard configure > /dev/null 2>&1
+/usr/local/sbin/configctl filter reload > /dev/null 2>&1
+/usr/local/sbin/configctl tunnelguard restart > /dev/null 2>&1
+/usr/local/sbin/configctl cron restart > /dev/null 2>&1
+/usr/local/sbin/configctl syslog restart > /dev/null 2>&1
+true

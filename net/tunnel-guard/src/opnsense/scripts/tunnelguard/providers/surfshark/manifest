@@ -1,0 +1,6 @@
+title=Surfshark (experimental)
+negotiate=yes
+wait=30
+retry=300
+renew=0
+endpoint=/\.surfshark\.com$/i

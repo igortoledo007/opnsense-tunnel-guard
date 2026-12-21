@@ -1,0 +1,5 @@
+/dist/
+/net/tunnel-guard/src/libexec/
+/net/tunnel-guard/work/
+*.pem.key
+*.conf.local

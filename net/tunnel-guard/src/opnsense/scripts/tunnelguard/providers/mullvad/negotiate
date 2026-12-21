@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Igor Toledo
+#
+# Mullvad: registers an ephemeral peer through the relay API inside the tunnel
+# (Classic McEliece + ML-KEM-1024, then ML-KEM-1024 alone). From pq-upgrade.sh of
+# opnsense-mullvad-pq. The API has the same address in every tunnel: the host
+# route is pointed at this one for the exchange and then restored.
+set -u
+BIN=$TG_LIBEXEC/pqpsk; API=$TG_SERVICE
+die() { echo "$1" >&2; exit 1; }
+[ -x "$BIN" ] || die "helper pqpsk not found"
+[ -n "$API" ] || die "service address (relay API) not set"
+PARENT=$(wg show "$TG_DEV" public-key)
+ORIG=$(route -n get "$API" 2>/dev/null | awk '/interface:/{i=$2} /flags:/{if ($0 ~ /HOST/) h=1} END{if (h) print i}')
+ADDED=
+restore() {
+	if [ -n "$ADDED" ]; then route -q delete -host "$API" >/dev/null 2>&1
+	elif [ -n "$ORIG" ] && [ "$ORIG" != "$TG_DEV" ]; then route -q change -host "$API" -iface "$ORIG" >/dev/null 2>&1; fi
+}
+trap restore EXIT
+trap 'exit 1' INT TERM
+if [ -z "$ORIG" ]; then
+	route -q add -host "$API" -iface "$TG_DEV" >/dev/null 2>&1 || die "could not add a host route to the API"
+	ADDED=1
+elif [ "$ORIG" != "$TG_DEV" ]; then
+	route -q change -host "$API" -iface "$TG_DEV" >/dev/null 2>&1 || die "could not point the API route at this tunnel"
+fi
+for kem in cme-mlkem mlkem; do
+	if OUT=$("$BIN" -parent-pubkey "$PARENT" -api "$API:1337" -bind "$TG_SRC" -kem "$kem"); then
+		echo "$OUT" | sed -n '1s/^/private-key=/p; 2s/^/psk=/p'
+		echo "node=$TG_ENDPOINT"
+		echo "detail=$kem"
+		exit 0
+	fi
+done
+exit 1

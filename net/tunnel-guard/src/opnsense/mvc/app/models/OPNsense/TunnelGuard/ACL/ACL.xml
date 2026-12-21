@@ -1,0 +1,11 @@
+<acl>
+    <page-vpn-wireguard-tunnelguard>
+        <name>VPN: WireGuard: Tunnel Guard</name>
+        <patterns>
+            <pattern>ui/tunnelguard/*</pattern>
+            <pattern>api/tunnelguard/*</pattern>
+            <pattern>ui/diagnostics/log/core/tunnelguard/*</pattern>
+            <pattern>api/diagnostics/log/core/tunnelguard/*</pattern>
+        </patterns>
+    </page-vpn-wireguard-tunnelguard>
+</acl>

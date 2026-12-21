@@ -1,0 +1,8 @@
+title=Mullvad
+negotiate=yes
+wait=40
+retry=600
+renew=0
+port=1337
+service=10.64.0.1
+address=/^10\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\./

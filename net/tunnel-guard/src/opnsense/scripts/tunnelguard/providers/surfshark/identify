@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Igor Toledo
+#
+# Port 27000 of the server, outside the tunnel, shows a certificate of the Surfshark root.
+# Only asked when the tunnel address is of the range Surfshark hands out.
+case $TG_ADDRESS in 10.14.*) ;; *) exit 1 ;; esac
+out=$(echo | timeout 8 openssl s_client -connect "${TG_ENDPOINT%:*}:27000" -CAfile "$TG_CA" -verify_return_error 2>/dev/null)
+name=$(echo "$out" | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null | tr ', ' '\n\n' | sed -n 's/^DNS://p; s/^.*CN=//p' |
+	grep -E '^[a-z0-9.-]+\.surfshark\.com$' | head -1)
+[ -n "$name" ] && echo "$name"

@@ -1,0 +1,29 @@
+One directory per provider: manifest, negotiate, identify and root.pem (all but the first optional).
+
+manifest, key=value:
+  title      name shown in the interface
+  negotiate  yes: has a "negotiate" program; no: the tunnel is only monitored
+  requires   settings that must be filled in: cert service server (space separated)
+  service    default address of the provider's service
+  port       TCP port of that service, let through by Quantum Lockdown
+  address    regular expression: tunnel address that identifies the provider
+  endpoint   regular expression: host name of the peer that identifies the provider
+  sharedfib  yes: two tunnels need different routing tables (same in-tunnel address)
+  wait       seconds to wait for the handshake with the new key
+  retry      seconds to wait after a failure
+  renew      seconds after which the key is negotiated again; 0: only when lost
+
+identify asks the server at the other end whether it is this provider, prints its name
+and exits 0 only with proof (a certificate, a service that answers). It gets TG_DEV
+TG_SRC TG_ADDRESS TG_ENDPOINT TG_CA and TG_FIB, a routing table for its own use.
+
+negotiate talks to the provider and NEVER changes the WireGuard interface. It gets
+TG_DEV TG_CONF TG_SRC TG_ENDPOINT TG_FIB TG_SERVICE TG_SERVER TG_CERT TG_CA TG_DB
+TG_TMP (removed afterwards) TG_LIBEXEC, and has 60 seconds. On success, exit 0 and
+print on stdout:
+  psk=<base64>            required
+  private-key=<base64>    when the provider registered an ephemeral WireGuard key
+  node=<text> detail=<text>
+On failure exit non-zero with the reason on stderr. Never print a key on stderr:
+its last two lines go to the log.
+A route or any other system change it makes must be undone before it exits.

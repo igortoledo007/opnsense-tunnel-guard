@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Igor Toledo
+#
+# Proton VPN: hands a random key to the server's local agent inside the tunnel,
+# over TLS 1.3 with X25519MLKEM768. From pq-proton.sh of opnsense-proton-pq.
+# Every server has the agent at the same address: a second tunnel needs its own
+# routing table (fib), which then holds only the host route to the agent.
+BIN=$TG_LIBEXEC/pqproton; AGENT=$TG_SERVICE; PORT=65433
+die() { echo "$1" >&2; exit 1; }
+[ -x "$BIN" ] || die "helper pqproton not found"
+[ -r "$TG_CERT" ] || die "no client certificate for this tunnel"
+[ -r "$TG_CA" ] || die "no Proton VPN root certificates"
+if [ "$TG_FIB" -gt 0 ]; then
+	[ "$(sysctl -n net.fibs)" -gt "$TG_FIB" ] || sysctl net.fibs=$((TG_FIB + 1)) >/dev/null
+	setfib "$TG_FIB" route -n get -host "$AGENT" 2>/dev/null | grep -q "interface: $TG_DEV\$" || {
+		setfib "$TG_FIB" route -n delete -host "$AGENT" >/dev/null 2>&1
+		setfib "$TG_FIB" route -n add -host "$AGENT" -iface "$TG_DEV" >/dev/null
+	}
+fi
+exchange() {
+	[ -n "$name" ] || return 1
+	PSK=$(setfib "$TG_FIB" "$BIN" -wg-key "$TG_CONF" -cert "$TG_CERT" -ca "$TG_CA" \
+		-agent "$AGENT:$PORT" -server-name "$name" -bind "$TG_SRC" -timeout 8s) && [ ${#PSK} -eq 44 ]
+}
+discover() {
+	echo | timeout 10 setfib "$TG_FIB" openssl s_client -connect "$AGENT:$PORT" -bind "$TG_SRC" -groups X25519MLKEM768 2>/dev/null |
+		openssl x509 -noout -ext subjectAltName 2>/dev/null | tr ',' '\n' | sed -n 's/^ *DNS://p' |
+		grep -E '^[a-z0-9.-]+\.protonvpn\.net$' | awk '/^node-/ {print; f = 1; exit} NR == 1 {first = $0} END {if (!f) print first}'
+}
+cache=$TG_DB/$TG_DEV.name
+name=${TG_SERVER:-$(cat "$cache" 2>/dev/null)}
+if ! exchange; then
+	[ -z "$TG_SERVER" ] || exit 1
+	name=$(discover)
+	[ -n "$name" ] || die "could not read the server name from the local agent"
+	exchange || exit 1
+	echo "$name" > "$cache"
+fi
+echo "psk=$PSK"
+echo "node=$name"
+echo "detail=X25519MLKEM768"
