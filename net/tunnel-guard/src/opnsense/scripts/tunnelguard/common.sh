@@ -25,16 +25,17 @@ event() {
 	printf '%s\t%s\t%s\t%s\n' "$(now)" "$dev" "$1" "$_t" >> "$EVENTS"
 }
 now() { date +%s; }
+ms() { echo $(($(date +%s%N) / 1000000)); }
 num() { case ${1:-} in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
 clean() { printf '%s' "$1" | tr '\n\r\t' '   ' | cut -c 1-300; }
 
-# state <result> <detail> [node]: the last result, for the status page.
+# state <result> <detail> [node] [negotiate ms] [handshake ms]: the last result, for the status page.
 # active: key negotiated by us in use. classical: no key. monitor: provider without
 # key exchange, tunnel up. down: no handshake. failed: negotiation failed.
 # skipped: not ours to manage. An unchanged result keeps its time.
 state() {
 	_f=$TG_RUN/$dev.state
-	_new=$(printf 'result=%s\ndetail=%s\nnode=%s' "$1" "$(clean "$2")" "$(clean "${3:-}")")
+	_new=$(printf 'result=%s\ndetail=%s\nnode=%s\nnegotiate_ms=%s\nhandshake_ms=%s' "$1" "$(clean "$2")" "$(clean "${3:-}")" "$(num "${4:-}" "")" "$(num "${5:-}" "")")
 	[ "$(grep -v '^time=' "$_f" 2>/dev/null)" = "$_new" ] && return 0
 	printf '%s\ntime=%s\n' "$_new" "$(now)" > "$_f.tmp" && mv "$_f.tmp" "$_f"
 }
@@ -100,9 +101,9 @@ gate_open() {
 # wait_hs <since> <seconds>
 wait_hs() {
 	_i=0
-	while [ $_i -lt "$2" ]; do
+	while [ $_i -lt $(($2 * 5)) ]; do
 		[ "$(hs_of "$dev")" -ge "$1" ] && return 0
-		sleep 1; _i=$((_i + 1))
+		sleep 0.2; _i=$((_i + 1))
 	done
 	return 1
 }

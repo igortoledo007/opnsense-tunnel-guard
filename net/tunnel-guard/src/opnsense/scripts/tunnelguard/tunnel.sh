@@ -113,7 +113,9 @@ TG_CERT=$TG_ETC/certs/$dev.pem
 TG_CA=$TG_ETC/certs/$dev.ca.pem; [ -r "$TG_CA" ] || TG_CA=$P/root.pem
 export TG_SRC TG_ENDPOINT TG_CERT TG_CA
 # timeout: a provider that hangs must not hold the lock and stop every tunnel
+n0=$(ms)
 timeout -k 5 60 "$P/negotiate" > "$T/out" 2> "$T/err" < /dev/null; rc=$?
+took=$(($(ms) - n0))         # the whole exchange with the server, network included
 get() { sed -n "s/^$1=//p" "$T/out" | head -1; }
 psk=$(get psk); key=$(get private-key); node=$(get node); detail=$(get detail)
 valid() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'; }
@@ -126,7 +128,7 @@ event action "applying a new post-quantum key"
 peer=$(wg show "$dev" peers)
 # a handshake of this very second would be taken for one with the new key
 [ "$(hs_of "$dev")" -ge "$(now)" ] && sleep 1
-t0=$(now)
+t0=$(now); h0=$(ms)
 printf '%s\n' "$psk" > "$T/psk"
 if [ -n "$key" ]; then
 	# ephemeral key registered on the server: swap key and PSK together
@@ -146,11 +148,11 @@ mark "$psk" "$t0"
 rm -f "$T/psk" "$T/key" "$T/conf" "$T/out"; psk=; key=
 # the handshake only counts if the key is still there: OPNsense or a person may
 # have loaded the plain configuration while we waited
-if wait_hs "$t0" "$WAIT" && ours; then
+if wait_hs "$t0" "$WAIT" && hs=$(($(ms) - h0)) && ours; then
 	rm -f "$FAIL"
 	gate_open
-	event ok "post-quantum key active${node:+ ($node)}: $detail, handshake in $(($(now) - t0))s"
-	state active "$detail" "$node"
+	event ok "post-quantum key active${node:+ ($node)}: $detail, key exchange in ${took} ms, handshake ${hs} ms later"
+	state active "$detail" "$node" "$took" "$hs"
 else
 	renewing=
 	failed "no handshake with the new key, back to classical"

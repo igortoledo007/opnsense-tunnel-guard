@@ -15,6 +15,10 @@
     $(document).ready(function() {
         const L = {
             alive: "{{ lang._('Monitor running') }}", dead: "{{ lang._('Monitor not running') }}",
+            late: "{{ lang._('busy or late: last report') }}", ago: "{{ lang._('ago') }}", read: "{{ lang._('read') }}",
+            gate_nokey: "{{ lang._('OPEN WITHOUT a post-quantum key: press Check now') }}",
+            gate_unapplied: "{{ lang._('saved but not applied: press Apply to put it in effect') }}",
+            wan_old: "{{ lang._('as seen') }}", took: "{{ lang._('Key exchange') }}", took_hs: "{{ lang._('first handshake with it') }}", later: "{{ lang._('later') }}",
             handshake: "{{ lang._('Handshake') }}", never: "{{ lang._('none') }}", key: "{{ lang._('Post-quantum key') }}",
             active: "{{ lang._('active') }}", inactive: "{{ lang._('not active') }}", last: "{{ lang._('Last result') }}",
             cert: "{{ lang._('Client certificate: days left') }}", none: "{{ lang._('There is no WireGuard client tunnel.') }}",
@@ -43,19 +47,51 @@
             if (detail) { li.append(' ', $('<small></small>').text(detail)); }
             return li;
         };
+        /* a failed read keeps the last tree, marked as old: "no tunnel" would be a wrong answer */
+        let busy = false, good = 0, fails = 0, asked = 0;
+        /* old = two reads in a row failed, or one has been waiting for 15 s; a hidden tab reads nothing and is not "old" */
+        const stamp = function() {
+            const old = fails >= 2 || (busy && Date.now() - asked > 15000) || (good === 0 && fails > 0);
+            $('#tg-read').text(good ? L.read + ' ' + new Date(good).toLocaleTimeString() : '').toggleClass('text-danger', old);
+            $('#tg-lost').toggle(old);
+            $('#tg-tree').css('opacity', old ? .5 : 1);
+        };
+        const worst = function(levels) {
+            return ['bad', 'warn', 'ok'].find(function(l) { return levels.indexOf(l) >= 0; }) || 'off';
+        };
         const tree = function() {
+            if (busy) { return; }
+            busy = true; asked = Date.now();
             ajaxGet('/api/tunnelguard/service/tree', {}, function(data) {
-                const records = data.records || [], others = data.others || [], wan = data.wan || {}, alive = data.monitor && data.monitor.alive;
+                busy = false;
+                if (!data || data.status !== 'ok' || !Array.isArray(data.records)) {
+                    fails += 1;
+                    stamp();
+                    return;
+                }
+                good = Date.now(); fails = 0;
+                const records = data.records, others = data.others || [], wan = data.wan || {}, mon = data.monitor || {}, alive = mon.alive;
                 const root = $('<ul></ul>'), kids = $('<ul></ul>');
                 if (records.length + others.length === 0) {
                     $('#tg-tree').empty().append($('<p></p>').text(L.none));
+                    stamp();
                     return;
                 }
-                root.append(node(alive ? 'ok' : (records.length ? 'bad' : 'off'), alive ? L.alive : L.dead));
-                const w = node(!wan.status ? 'off' : (wan.status === 'up' ? 'ok' : 'bad'), 'WAN ' + (wan.name || wan.device || ''), wan.gateway || '');
+                root.append(node(alive ? (mon.late ? 'warn' : 'ok') : (records.length ? 'bad' : 'off'), alive ? L.alive : L.dead,
+                    alive && mon.late ? L.late + ' ' + age(mon.age) + ' ' + L.ago : ''));
+                /* the WAN is what the monitor saw last: without a fresh look it is not shown as good */
+                const fresh = alive && wan.age !== null && wan.age !== undefined && wan.age <= 120;
+                const w = node(!wan.status || !fresh ? 'off' : (wan.status === 'up' ? 'ok' : 'bad'), 'WAN ' + (wan.name || wan.device || ''),
+                    (wan.gateway || '') + (wan.status && !fresh && wan.age ? ' · ' + L.wan_old + ' ' + age(wan.age) + ' ' + L.ago : ''));
                 records.forEach(function(r) {
                     const up = r.handshake_age !== null && r.handshake_age <= 180;
-                    const li = node(!up ? 'bad' : (r.negotiate && !r.pq ? 'warn' : 'ok'), r.name, r.device + ' · ' + r.provider + (r.node ? ' · ' + r.node : ''));
+                    const levels = [!up ? 'bad' : 'ok'];
+                    if (r.negotiate) { levels.push(r.pq ? 'ok' : 'warn'); }
+                    /* open without our key is the one state the kill switch exists to prevent */
+                    const gate = r.gate === 'open' && !r.pq ? 'nokey' : r.gate;
+                    if (gate) { levels.push({open: 'ok', closed: 'warn', missing: 'bad', nokey: 'bad', unapplied: 'bad'}[gate]); }
+                    if (r.cert_days !== null) { levels.push(r.cert_days > 30 ? 'ok' : (r.cert_days > 0 ? 'warn' : 'bad')); }
+                    const li = node(worst(levels), r.name, r.device + ' · ' + r.provider + (r.node ? ' · ' + r.node : ''));
                     li.append($('<button type="button" class="btn btn-xs btn-default"><span class="fa fa-refresh fa-fw"></span></button>')
                         .attr('title', L.recreate).attr('aria-label', L.recreate).on('click', function() {
                             BootstrapDialog.confirm({title: L.recreate, message: L.confirm, type: BootstrapDialog.TYPE_WARNING, callback: function(ok) {
@@ -64,10 +100,14 @@
                         }));
                     const sub = $('<ul></ul>').append(node(up ? 'ok' : 'bad', L.handshake, age(r.handshake_age)));
                     if (r.negotiate) {
-                        sub.append(node(r.pq ? 'ok' : 'warn', L.key, r.pq ? L.active + ' · ' + age(r.key_age) : L.inactive));
+                        sub.append(node(r.pq ? 'ok' : 'warn', L.key, r.pq ? L.active + (r.key_age !== null ? ' · ' + age(r.key_age) : '') : L.inactive));
                     }
-                    if (r.gate) {
-                        sub.append(node({open: 'ok', closed: 'warn', missing: 'bad'}[r.gate], L.gate, L['gate_' + r.gate]));
+                    /* how long the post-quantum exchange with the server took, network included */
+                    if (r.pq && r.result === 'active' && r.negotiate_ms !== null) {
+                        sub.append(node('off', L.took, r.negotiate_ms + ' ms' + (r.handshake_ms !== null ? ' · ' + L.took_hs + ' ' + r.handshake_ms + ' ms ' + L.later : '')));
+                    }
+                    if (gate) {
+                        sub.append(node({open: 'ok', closed: 'warn', missing: 'bad', nokey: 'bad', unapplied: 'bad'}[gate], L.gate, L['gate_' + gate]));
                     }
                     if (r.cert_days !== null) {
                         sub.append(node(r.cert_days > 30 ? 'ok' : (r.cert_days > 0 ? 'warn' : 'bad'), L.cert, String(r.cert_days)));
@@ -81,6 +121,7 @@
                     kids.append(node('off', r.name, r.device + ' · ' + r.provider + ' · ' + L.unwatched));
                 });
                 $('#tg-tree').empty().append(root.append(w.append(kids)));
+                stamp();
             });
         };
 
@@ -176,7 +217,8 @@
             if ($(e.target).attr('href') === '#monitor') { tree(); }
         });
         tree();
-        setInterval(function() { if ($('#monitor').hasClass('active') && !document.hidden) { tree(); } }, 10000);
+        setInterval(function() { if ($('#monitor').hasClass('active') && !document.hidden) { tree(); } stamp(); }, 10000);
+        document.addEventListener('visibilitychange', function() { if (!document.hidden && $('#monitor').hasClass('active')) { tree(); } });
     });
 </script>
 
@@ -189,7 +231,9 @@
 <div class="tab-content content-box">
     <div id="monitor" class="tab-pane fade in active">
         <div class="col-md-12 __mt __mb">
+            <div id="tg-lost" class="alert alert-warning" role="alert" style="display:none">{{ lang._('No answer from the firewall; what is below may be out of date') }}</div>
             <div id="tg-tree"></div>
+            <p><small id="tg-read"></small></p>
             <button class="btn btn-default" id="runAct" data-endpoint="/api/tunnelguard/service/run"
                     data-label="{{ lang._('Check now') }}" data-error-title="{{ lang._('Error checking the tunnels') }}" type="button"></button>
         </div>

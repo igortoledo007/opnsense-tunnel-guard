@@ -126,21 +126,21 @@ class SettingsController extends ApiMutableModelControllerBase
         if (!is_array($vpns)) {
             return ['result' => 'failed'];
         }
+        /* a VPN ticked for the first time gets the provider its server proves, or else the one of its addresses.
+           Asked before the configuration is locked: the servers may take long to answer. */
+        $new = array_filter((new \OPNsense\TunnelGuard\TunnelGuard())->candidates(), function ($item, $uuid) use ($vpns) {
+            return $item['entry'] === null && ($vpns[$uuid]['selected'] ?? '0') == '1';
+        }, ARRAY_FILTER_USE_BOTH);
+        $proven = $this->identify(array_column($new, 'device'));
         Config::getInstance()->lock();
         $model = $this->getModel();
         $standalone = $this->standalone();
         $any = false;
         $names = [];
         $candidates = $model->candidates();
-        /* a VPN ticked for the first time gets the provider its server proves, or else the one of its addresses */
-        $new = array_filter($candidates, function ($item, $uuid) use ($vpns) {
-            return $item['entry'] === null && ($vpns[$uuid]['selected'] ?? '0') == '1';
-        }, ARRAY_FILTER_USE_BOTH);
-        foreach ($this->identify(array_column($new, 'device')) as $device => $found) {
-            foreach ($new as $uuid => $item) {
-                if ($item['device'] == $device) {
-                    $candidates[$uuid]['provider'] = $found['provider'];
-                }
+        foreach ($candidates as $uuid => $item) {
+            if ($item['entry'] === null && isset($new[$uuid]) && isset($proven[$item['device']])) {
+                $candidates[$uuid]['provider'] = $proven[$item['device']]['provider'];
             }
         }
         foreach ($candidates as $uuid => $item) {

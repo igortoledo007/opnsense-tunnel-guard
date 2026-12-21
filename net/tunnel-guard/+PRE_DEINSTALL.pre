@@ -3,6 +3,6 @@ if [ -z "${PKG_UPGRADE:-}" ]; then
 	# without this list the cron job does not start the monitor again meanwhile
 	rm -f /usr/local/etc/tunnelguard/tunnelguard.conf
 	/usr/local/opnsense/scripts/tunnelguard/service.sh stop
-	/usr/bin/lockf -s -t 100 /var/run/tunnelguard.lock /usr/local/opnsense/scripts/tunnelguard/run.sh release
+	/usr/bin/lockf -k -s -t 100 /var/run/tunnelguard.lock /usr/local/opnsense/scripts/tunnelguard/run.sh release
 fi
 true

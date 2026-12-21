@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.3 - 2026-12-21
+
+Result of a second review of the code that was running, with stability and cost in mind.
+
+Kill switch (Quantum Lockdown)
+- A full disk could end the thread that closes a tunnel without a key. Logging never raises now, the thread starts before anything else, and one bad pass no longer ends the monitor.
+- New backstop outside the monitor: the cron job closes, within a minute, any Lockdown tunnel that has no key of ours. It also replaces a monitor that never reported, and one that outlived its supervisor.
+- Switching Lockdown off no longer cuts new connections until the firewall is reloaded.
+
+Cost
+- The monitor asked WireGuard once a second per tunnel; it asks once for all of them (about 70% fewer processes started, measured).
+- A tunnel that stays in the same bad state is looked at every 30 s instead of every 10 s. The activity file is only read when it can be too long. Status reads no longer write a line to the configd log. A check that found the lock busy is tried again on the next pass.
+
+Interface
+- A failed read keeps the last tree, dimmed, with a warning and the time of the last good read. It used to say "There is no WireGuard client tunnel."
+- New line "Key exchange": how long the post-quantum exchange with the server took, and how long after it the first handshake came.
+- A tunnel is as bad as its worst line (it could be green over a missing rule or an expired certificate). "Open without a key" and "saved but not applied" are shown as errors. A monitor that is late says so, and the WAN is not shown as good from an old look.
+
+Other
+- Apply generates the configuration file under the same lock as the checks. The configuration is no longer locked while the servers are asked who they are. Lock files are kept (lockf -k).
+
 ## 0.4.2 - 2026-12-21
 
 First public release. Earlier versions were only used in a lab and on the author's firewall.

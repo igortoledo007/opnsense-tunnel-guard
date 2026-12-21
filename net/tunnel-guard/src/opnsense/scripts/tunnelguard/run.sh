@@ -35,6 +35,12 @@ run)
 	done
 	;;
 configure|release)
+	# the generated file is only replaced here, under the lock: a pass that is running
+	# never sees a list that was not applied yet
+	if [ "$1" = configure ] && [ "$(configctl template reload OPNsense/TunnelGuard 2>/dev/null)" != OK ]; then
+		event error "the configuration could not be generated, nothing applied"
+		exit 2
+	fi
 	[ "$1" = release ] || "$DIR/export_certs.php" || event error "certificate export failed"
 	# the stand-alone scripts let go of what is ticked and get the rest back
 	for d in $("$DIR/standalone.sh" taken); do
@@ -57,8 +63,12 @@ configure|release)
 		give_back "$d" "no longer managed"
 	done
 	# kill switch tables: ready before the firewall rules are loaded
+	# Lockdown switched off: the block rules stay until the firewall is reloaded, right
+	# after this. Opened meanwhile, so that nothing is cut; removed once no rule uses it.
 	for t in $(pfctl -q -s Tables 2>/dev/null | grep '^tg_pq_wg'); do
-		dev=${t#tg_pq_}; strict || pfctl -q -t "$t" -T kill 2>/dev/null
+		dev=${t#tg_pq_}; strict && continue
+		if pfctl -q -s rules 2>/dev/null | grep -q "<$t>"; then pfctl -q -t "$t" -T add 0.0.0.0/1 128.0.0.0/1 ::/1 8000::/1 2>/dev/null
+		else pfctl -q -t "$t" -T kill 2>/dev/null; fi
 	done
 	for dev in $(awk '$1 == "strict" {print $2}' "$CONF" 2>/dev/null); do
 		if ours; then gate_open; else gate_close "no post-quantum key"; fi

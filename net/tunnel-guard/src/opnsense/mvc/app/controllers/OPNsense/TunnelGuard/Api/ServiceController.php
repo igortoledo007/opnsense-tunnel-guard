@@ -33,11 +33,13 @@ class ServiceController extends ApiControllerBase
             return ['status' => 'failed'];
         }
         $backend = new Backend();
-        $result = trim($backend->configdpRun('template reload', ['OPNsense/TunnelGuard']));
-        if ($result !== 'OK') {
+        /* the configuration file is generated inside this step, under the lock of the checks */
+        $result = trim($backend->configdRun('tunnelguard configure') ?? '');
+        /* configd answers OK, or "Error (<exit code>)": 2 is ours, anything else is the lock */
+        if (strpos($result, 'Error (2)') !== false) {
             return ['status' => 'failed', 'status_msg' => gettext('Template generation failed.')];
         }
-        if (trim($backend->configdRun('tunnelguard configure')) !== 'OK') {
+        if ($result !== 'OK') {
             return ['status' => 'failed', 'status_msg' => gettext('The tunnels are being checked, try again in a minute.')];
         }
         /* the kill switch lives in the firewall rules */
@@ -77,8 +79,8 @@ class ServiceController extends ApiControllerBase
     public function treeAction()
     {
         $payload = json_decode((new Backend())->configdRun('tunnelguard status') ?? '', true);
-        if (!is_array($payload)) {
-            return ['status' => 'failed', 'records' => []];
+        if (!is_array($payload) || !is_array($payload['records'] ?? null)) {
+            return ['status' => 'failed'];
         }
         $names = [];
         foreach ((new Server())->servers->server->iterateItems() as $server) {

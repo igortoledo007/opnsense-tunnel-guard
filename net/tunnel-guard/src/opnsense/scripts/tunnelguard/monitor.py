@@ -37,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 INTERVAL = 10
 ALIVE = 180             # WireGuard's own limit for a session without a new handshake
 KEEP_EVENTS = 2000
+CALM = 30               # a tunnel that stays in the same bad state is looked at this often
 
 
 def command(*args, timeout=20):
@@ -48,24 +49,37 @@ def command(*args, timeout=20):
 
 def read(path):
     try:
-        with open(path) as handle:
+        with open(path, errors='replace') as handle:
             return handle.read()
     except OSError:
         return ''
 
 
 def event(device, kind, text):
-    subprocess.run(['/usr/bin/logger', '-t', 'tunnelguard', f'{device}: [{kind}] {text}'], check=False)
-    with open(EVENTS, 'a') as handle:
-        handle.write(f'{int(time.time())}\t{device}\t{kind}\t{text}\n')
+    """never raises: a full disk must not stop the monitor, least of all the kill switch"""
+    try:
+        subprocess.run(['/usr/bin/logger', '-t', 'tunnelguard', f'{device}: [{kind}] {text}'], check=False, timeout=10)
+        with open(EVENTS, 'a') as handle:
+            handle.write(f'{int(time.time())}\t{device}\t{kind}\t{text}\n')
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def trim_events():
+    # about 80 bytes a line: the file is only read when it can be over the limit
+    try:
+        if os.path.getsize(EVENTS) < (KEEP_EVENTS + 500) * 40:
+            return
+    except OSError:
+        return
     lines = read(EVENTS).splitlines(True)
     if len(lines) > KEEP_EVENTS + 500:
-        with open(EVENTS + '.tmp', 'w') as handle:
-            handle.writelines(lines[-KEEP_EVENTS:])
-        os.replace(EVENTS + '.tmp', EVENTS)
+        try:
+            with open(EVENTS + '.tmp', 'w') as handle:
+                handle.writelines(lines[-KEEP_EVENTS:])
+            os.replace(EVENTS + '.tmp', EVENTS)
+        except OSError:
+            pass
 
 
 def tunnels():
@@ -85,10 +99,21 @@ def strict():
     return [x.split()[1] for x in read(ETC).splitlines() if re.fullmatch(r'strict wg[0-9]+', x.strip())]
 
 
-def key_in_use(device):
-    keys = command('/usr/bin/wg', 'show', device, 'preshared-keys').split()
-    mark = read(f'{RUN}/{device}.mark').split()
-    return len(keys) == 2 and len(mark) == 2 and hashlib.sha256(keys[1].encode()).hexdigest() == mark[0]
+def keys_in_use(devices):
+    """devices whose only peer has the key we negotiated. One wg call for all of them:
+    this runs every second. No answer from wg counts as no key."""
+    keys = {}
+    for line in command('/usr/bin/wg', 'show', 'all', 'preshared-keys', timeout=5).splitlines():
+        item = line.split('\t')
+        if len(item) == 3:
+            keys.setdefault(item[0], []).append(item[2])
+    good = set()
+    for device in devices:
+        mark = read(f'{RUN}/{device}.mark').split()
+        found = keys.get(device, [])
+        if len(found) == 1 and len(mark) == 2 and hashlib.sha256(found[0].encode()).hexdigest() == mark[0]:
+            good.add(device)
+    return good
 
 
 def gate_open(device):
@@ -100,13 +125,14 @@ def guard():
     seen = set()
     while True:
         try:
-            for device in strict():
-                if not key_in_use(device) and (device not in seen or gate_open(device)):
+            devices = strict()
+            good = keys_in_use(devices) if devices else set()
+            for device in devices:
+                if device not in good and (device not in seen or gate_open(device)):
                     subprocess.run([f'{HERE}/service.sh', 'close', device], stdin=subprocess.DEVNULL, timeout=20, check=False)
                 seen.add(device)
-        except Exception as error:      # this thread must never end
+        except Exception as error:      # this thread must never end; event() does not raise
             event('monitor', 'error', f'lockdown check failed: {type(error).__name__}')
-            time.sleep(5)
         time.sleep(1)
 
 
@@ -125,7 +151,7 @@ def look_wan():
                 wan['name'] = item.get('name', '')
                 if item.get('status') in ('down', 'force_down'):
                     wan['status'] = 'down'
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, TypeError):
         pass                # no information about the gateway is not a failure
     return wan
 
@@ -159,7 +185,7 @@ def look_tunnels(wanted):
             mark = read(f'{RUN}/{device}.mark').split()
             if len(mark) != 2 or hashlib.sha256(peer[2].encode()).hexdigest() != mark[0]:
                 result[device] = 'nokey'
-            elif info['renew'] and now - int(mark[1]) >= info['renew']:
+            elif info['renew'] and mark[1].isdigit() and now - int(mark[1]) >= info['renew']:
                 result[device] = 'renew'
             else:
                 result[device] = 'ok'
@@ -170,49 +196,74 @@ def look_tunnels(wanted):
 
 def repair(device):
     # wg-gateway.lock: free for a WAN failover hook of yours that also touches the peers
-    subprocess.run(['/usr/bin/lockf', '-s', '-t', '5', '/var/run/tunnelguard.lock',
-                    '/usr/bin/lockf', '-s', '-t', '40', '/var/run/wg-gateway.lock',
-                    f'{HERE}/run.sh', 'run', device], stdin=subprocess.DEVNULL, timeout=240, check=False)
+    return subprocess.run(['/usr/bin/lockf', '-k', '-s', '-t', '5', '/var/run/tunnelguard.lock',
+                    '/usr/bin/lockf', '-k', '-s', '-t', '40', '/var/run/wg-gateway.lock',
+                    f'{HERE}/run.sh', 'run', device], stdin=subprocess.DEVNULL, timeout=240, check=False).returncode != 75      # 75: the lock was busy
 
 
-def save(wan, health, since):
+def save(wan, health, since, wan_time=0):
+    """also the sign of life: the page and the cron job read its time"""
     path = f'{RUN}/monitor.json'
-    with open(path + '.tmp', 'w') as handle:
-        json.dump({'time': int(time.time()), 'since': since, 'wan': wan,
-                   'tunnels': {k: {'health': v} for k, v in health.items()}}, handle)
-    os.replace(path + '.tmp', path)
+    try:
+        with open(path + '.tmp', 'w') as handle:
+            json.dump({'time': int(time.time()), 'since': since, 'wan': wan, 'wan_time': int(wan_time), 'pid': os.getpid(),
+                       'tunnels': {k: {'health': v} for k, v in health.items()}}, handle)
+        os.replace(path + '.tmp', path)
+    except OSError:
+        pass                # the cron job replaces a monitor that cannot report
 
 
 def loop():
-    since, last_wan, wan, wan_time, settled = int(time.time()), None, {}, 0, set()
+    threading.Thread(target=guard, daemon=True).start()       # first: nothing below may delay the kill switch
     event('monitor', 'info', 'monitor started')
-    threading.Thread(target=guard, daemon=True).start()
+    state = {'since': int(time.time()), 'last_wan': None, 'wan': {}, 'wan_time': 0, 'settled': set(), 'tried': {}}
+    failures = 0
     while True:
-        wanted = tunnels()
-        health = look_tunnels(wanted)
-        sick = [d for d, h in health.items() if h in ('down', 'nokey', 'renew', 'blocked')]
-        # the gateway check is the expensive one: only when it matters, or once a minute
-        if sick or time.time() - wan_time >= 60:
-            wan, wan_time = look_wan(), time.time()
-            if any(h not in ('absent', 'down') for h in health.values()):
-                wan['status'] = 'up'        # a tunnel with a live handshake proves it
-            if wan['status'] != last_wan and (last_wan or wan['status'] == 'down'):
-                event('WAN', 'detect' if wan['status'] == 'down' else 'ok',
-                      f"{wan['name'] or wan['device'] or 'default route'} is {wan['status']}"
-                      + (', dead tunnels are left alone until it is back' if wan['status'] == 'down' else ''))
-            last_wan = wan['status']
-        save(wan, health, since)
-        # one more pass after a tunnel gets well: run.sh closes the incident and its state
-        for device in sick + [d for d in health if health[d] == 'ok' and d not in settled]:
-            if wan.get('status') == 'down' and health[device] == 'down':
-                continue
-            try:
-                repair(device)
-            except subprocess.TimeoutExpired:
-                event(device, 'error', 'the repair script took too long and was stopped')
-        settled = {d for d, h in health.items() if h == 'ok'}
-        trim_events()
+        try:
+            one_pass(state)
+            failures = 0
+        except Exception as error:      # one bad pass is logged, not fatal; the first and every 30th
+            if failures % 30 == 0:
+                event('monitor', 'error', f'check failed: {type(error).__name__}: {str(error)[:120]}')
+            failures += 1
         time.sleep(INTERVAL)
+
+
+def one_pass(state):
+    since, last_wan, wan, wan_time, settled, tried = (state[k] for k in ('since', 'last_wan', 'wan', 'wan_time', 'settled', 'tried'))
+    wanted = tunnels()
+    health = look_tunnels(wanted)
+    sick = [d for d, h in health.items() if h in ('down', 'nokey', 'renew', 'blocked')]
+    # the gateway check is the expensive one: only when it matters, or once a minute
+    if sick or time.time() - wan_time >= 60:
+        wan, wan_time = look_wan(), time.time()
+        if any(h not in ('absent', 'down') for h in health.values()):
+            wan['status'] = 'up'        # a tunnel with a live handshake proves it
+        if wan['status'] != last_wan and (last_wan or wan['status'] == 'down'):
+            event('WAN', 'detect' if wan['status'] == 'down' else 'ok',
+                  f"{wan['name'] or wan['device'] or 'default route'} is {wan['status']}"
+                  + (', dead tunnels are left alone until it is back' if wan['status'] == 'down' else ''))
+        last_wan = wan['status']
+        state.update(last_wan=last_wan, wan=wan, wan_time=wan_time)      # kept even if the rest of the pass fails
+    save(wan, health, since, wan_time)
+    # one more pass after a tunnel gets well: run.sh closes the incident and its state
+    for device in sick + [d for d in health if health[d] == 'ok' and d not in settled]:
+        if wan.get('status') == 'down' and health[device] == 'down':
+            continue
+        # same bad state as last time: run.sh is waiting for something, no need to ask every pass
+        was = tried.get(device)
+        if was and was[0] == health[device] and time.time() - was[1] < CALM:
+            continue
+        try:
+            if repair(device):
+                tried[device] = (health[device], time.time())
+        except subprocess.TimeoutExpired:
+            event(device, 'error', 'the repair script took too long and was stopped')
+        save(wan, health, since, wan_time)       # a long repair is not a dead monitor
+    for device in [d for d in tried if health.get(d) == 'ok' or d not in health]:
+        del tried[device]
+    state.update(last_wan=last_wan, wan=wan, wan_time=wan_time, settled={d for d, h in health.items() if h == 'ok'})
+    trim_events()
 
 
 if __name__ == '__main__':
