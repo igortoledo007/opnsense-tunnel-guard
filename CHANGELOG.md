@@ -8,6 +8,7 @@
   Security note: while a tunnel is closed, forwarded traffic from clients can also reach these two destinations through
   it (the provider's key exchange port over TCP, and ICMP to the gateway monitor address). Nothing else leaves the
   tunnel. Limiting the rules to packets from the firewall itself is open work.
+- Checks on every push: go vet and the Go tests, ShellCheck, CodeQL (Go and Python), and SonarQube Cloud.
 
 ## 0.4.4 - 2026-12-21
 

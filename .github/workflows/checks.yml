@@ -1,0 +1,39 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [fakeagent, pqproton, pqpsk, pqsurf]
+    defaults:
+      run:
+        working-directory: helpers/${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helpers/${{ matrix.module }}/go.mod
+          cache-dependency-path: helpers/${{ matrix.module }}/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: |
+          files=$(grep -rlE '^#!/bin/(sh|bash)' --exclude-dir=.git .)
+          # errors fail the job; warnings are listed for review
+          shellcheck -S warning $files || true
+          shellcheck -S error $files
