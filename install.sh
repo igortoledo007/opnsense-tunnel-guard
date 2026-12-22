@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tunnel Guard for OPNsense: fetch the release package, check it, install it.
+# Tunnel Guard for OPNsense: fetch the release package, check its checksum and signature, install it.
 #   fetch -o - https://raw.githubusercontent.com/igortoledo007/opnsense-tunnel-guard/main/install.sh | sh
 # Remove with: pkg delete os-tunnel-guard (untick the tunnels and Apply first).
 
@@ -18,6 +18,14 @@ main() {
 	trap 'rm -rf "$T"' EXIT
 	fetch -q -o "$T/$P" "$BASE/$P" || { echo "download failed, nothing installed" >&2; exit 1; }
 	[ "$(sha256 -q "$T/$P")" = "$SUM" ] || { echo "checksum mismatch, nothing installed" >&2; exit 1; }
+	cat > "$T/key.pub" <<'K'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAREC5dtDOdk/MozojF0euFaIPoYYZGL3adwAAQ+egTV8=
+-----END PUBLIC KEY-----
+K
+	fetch -q -o "$T/$P.sig" "$BASE/$P.sig" || { echo "signature download failed, nothing installed" >&2; exit 1; }
+	openssl pkeyutl -verify -rawin -pubin -inkey "$T/key.pub" -in "$T/$P" -sigfile "$T/$P.sig" >/dev/null 2>&1 ||
+		{ echo "signature check failed, nothing installed" >&2; exit 1; }
 
 	if [ -n "$have" ]; then
 		echo "updating os-tunnel-guard $have -> $V"
