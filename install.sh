@@ -26,6 +26,7 @@ K
 	fetch -q -o "$T/$P.sig" "$BASE/$P.sig" || { echo "signature download failed, nothing installed" >&2; exit 1; }
 	openssl pkeyutl -verify -rawin -pubin -inkey "$T/key.pub" -in "$T/$P" -sigfile "$T/$P.sig" >/dev/null 2>&1 ||
 		{ echo "signature check failed, nothing installed" >&2; exit 1; }
+	echo "signature ok (Ed25519 key f4b8106502ac77152453e15664e876e3e3490d6225cbb8d5ab3df3dc4b52c521)"
 
 	if [ -n "$have" ]; then
 		echo "updating os-tunnel-guard $have -> $V"
