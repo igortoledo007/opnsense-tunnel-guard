@@ -2,10 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Igor Toledo
 #
-# Port 27000 of the server, outside the tunnel, shows a certificate of the Surfshark root.
+# Port 27000 of the server, outside the tunnel, sends a classical certificate and then
+# ML-DSA-87 ones. The name is taken only from a certificate that chains to the Surfshark
+# root (ML-DSA-87, $TG_CA) and to nothing else. This is a classification: anyone can
+# replay those certificates. The key itself is authenticated by pqsurf, with a signature.
 # Only asked when the tunnel address is of the range Surfshark hands out.
 case $TG_ADDRESS in 10.14.*) ;; *) exit 1 ;; esac
-out=$(echo | timeout 8 openssl s_client -connect "${TG_ENDPOINT%:*}:27000" -CAfile "$TG_CA" -verify_return_error 2>/dev/null)
-name=$(echo "$out" | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null | tr ', ' '\n\n' | sed -n 's/^DNS://p; s/^.*CN=//p' |
-	grep -E '^[a-z0-9.-]+\.surfshark\.com$' | head -1)
+D=$(mktemp -d "${TMPDIR:-/tmp}/tg-surf.XXXXXX") || exit 1
+trap 'rm -rf "$D"' EXIT
+echo | timeout 8 openssl s_client -connect "${TG_ENDPOINT%:*}:27000" -showcerts 2>/dev/null |
+	sed -n '/-BEGIN CERTIFICATE-/,/-END CERTIFICATE-/p' > "$D/all.pem"
+awk -v d="$D" '/-BEGIN CERTIFICATE-/ {n++} n {print > (d "/c" n ".pem")}' "$D/all.pem"
+name=$(for c in "$D"/c*.pem; do
+	[ -f "$c" ] || continue
+	openssl verify -no-CApath -no-CAstore -CAfile "$TG_CA" -untrusted "$D/all.pem" "$c" >/dev/null 2>&1 || continue
+	openssl x509 -in "$c" -noout -subject -ext subjectAltName 2>/dev/null | tr ', ' '\n\n' | sed -n 's/^DNS://p; s/^.*CN=//p'
+done | grep -E '^[a-z0-9.-]+\.surfshark\.com$' | head -1)
 [ -n "$name" ] && echo "$name"

@@ -27,7 +27,8 @@ event() {
 now() { date +%s; }
 ms() { echo $(($(date +%s%N) / 1000000)); }
 num() { case ${1:-} in ''|*[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
-clean() { printf '%s' "$1" | tr '\n\r\t' '   ' | cut -c 1-300; }
+# clean <text>: one line of printable ASCII without <>& (provider error text reaches the GUI and syslog)
+clean() { printf '%s' "$1" | LC_ALL=C tr '\n\r\t' '   ' | LC_ALL=C tr -cd ' -~' | LC_ALL=C tr -d '<>&' | cut -c 1-300; }
 
 # state <result> <detail> [node] [negotiate ms] [handshake ms]: the last result, for the status page.
 # active: key negotiated by us in use. classical: no key. monitor: provider without
@@ -55,10 +56,10 @@ ours() {
 	[ "$_k" != "(none)" ] && [ -r "$TG_RUN/$dev.mark" ] && [ "$(hash_of "$_k")" = "$(cut -d ' ' -f 1 "$TG_RUN/$dev.mark")" ]
 }
 
-# pf states of the tunnel's UDP port: a stale one can keep the new handshake
+# pf states of the tunnel's UDP port (addr:port, or addr[port] for IPv6): a stale one can keep the new handshake
 # from leaving, or send it out through the wrong WAN.
 kill_states() {
-	pfctl -vvss 2>/dev/null | awk -v p="$1" '/^[a-z]/ {h = ($2 == "udp" && $0 ~ ("^[^>]*:" p "[ )]"))}
+	pfctl -vvss 2>/dev/null | awk -v p="$1" '/^[a-z]/ {h = ($2 == "udp" && $0 ~ ("^[^>]*(:" p "[ )]|\\[" p "\\])"))}
 		h && /id:/ {for (i = 1; i <= NF; i++) {if ($i == "id:") a = $(i+1); if ($i == "creatorid:") print a "/" $(i+1)}}' |
 	while read -r _id; do pfctl -k id -k "$_id" >/dev/null 2>&1; done
 }

@@ -37,3 +37,5 @@ jobs:
           # errors fail the job; warnings are listed for review
           shellcheck -S warning $files || true
           shellcheck -S error $files
+          # package hooks: no #! line, run by pkg with /bin/sh
+          shellcheck -s sh -S error net/tunnel-guard/+*

@@ -171,6 +171,11 @@ class SettingsController extends ApiMutableModelControllerBase
             $names[$entry->__reference] = $item['name'];
             $any = $any || $selected;
         }
+        /* every ticked entry counts, also one whose instance is disabled or left the list
+           for now: its Lockdown rules and strict line must stay */
+        foreach ($model->tunnels->tunnel->iterateItems() as $tunnel) {
+            $any = $any || (string)$tunnel->enabled == '1';
+        }
         $model->general->enabled = $any ? '1' : '0';
         $errors = [];
         foreach ($model->performValidation() as $message) {

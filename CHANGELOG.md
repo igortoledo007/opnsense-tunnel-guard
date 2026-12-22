@@ -9,6 +9,20 @@
   it (the provider's key exchange port over TCP, and ICMP to the gateway monitor address). Nothing else leaves the
   tunnel. Limiting the rules to packets from the firewall itself is open work.
 - Checks on every push: go vet and the Go tests, ShellCheck, CodeQL (Go and Python), and SonarQube Cloud.
+- Result of a code and security review (CodeQL, SonarQube Cloud and two manual passes):
+  - Apply no longer switches the plugin off while a ticked tunnel is out of the list for now (its WireGuard
+    instance disabled, or not exactly one peer with an endpoint). Before, it removed the Lockdown rules, and the tunnel
+    came back without a post-quantum key and without the block.
+  - Surfshark is confirmed by a certificate that chains to the Surfshark ML-DSA-87 root and to nothing else. Before,
+    openssl checked only the classical certificate, so a Surfshark server was never confirmed. This remains a
+    classification; the key is authenticated by the signature pqsurf verifies.
+  - Recreating a peer with an IPv6 endpoint also removes its old pf states.
+  - Lockdown needs a persistent keepalive on the peer; without one an idle tunnel would stay blocked.
+  - Provider error text is reduced to printable ASCII without <, > and & before it reaches the log and the GUI.
+  - Lockdown on a tunnel whose interface is no longer assigned and enabled is logged on every filter reload.
+  - install.sh refuses to install a version older than the installed one (TG_DOWNGRADE=1 to do it anyway).
+  - The TLS verification that pqsurf skips (CodeQL go/disabled-certificate-check, Sonar S4830/S5527) and the integer
+    conversions in pqproton (CodeQL go/incorrect-integer-conversion) were reviewed and are not issues.
 
 ## 0.4.4 - 2026-12-21
 

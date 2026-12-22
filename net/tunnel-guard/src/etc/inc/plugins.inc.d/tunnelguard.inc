@@ -33,6 +33,9 @@ function tunnelguard_firewall($fw)
         $device = $model->deviceOf($tunnel);
         $interface = $model->interfaceOf($device);
         if ($device === null || $interface === null) {
+            if ($device !== null) {
+                log_msg("tunnelguard: Quantum Lockdown on {$device} is not enforced, the device has no assigned and enabled interface", LOG_WARNING);
+            }
             continue;
         }
         $table = 'tg_pq_' . $device;

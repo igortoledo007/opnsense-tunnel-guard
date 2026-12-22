@@ -13,6 +13,10 @@ main() {
 	[ -x /usr/local/sbin/opnsense-version ] || { echo "this is not an OPNsense system" >&2; exit 1; }
 	have=$(pkg query %v os-tunnel-guard 2>/dev/null)
 	if [ "$have" = "$V" ]; then echo "os-tunnel-guard $V is already installed"; exit 0; fi
+	if [ -n "$have" ] && [ "$(pkg version -t "$have" "$V")" = ">" ] && [ -z "${TG_DOWNGRADE:-}" ]; then
+		echo "os-tunnel-guard $have is newer than $V, nothing installed (TG_DOWNGRADE=1 installs $V anyway)" >&2
+		exit 1
+	fi
 
 	T=$(mktemp -d /tmp/tunnelguard.XXXXXX) || exit 1
 	trap 'rm -rf "$T"' EXIT

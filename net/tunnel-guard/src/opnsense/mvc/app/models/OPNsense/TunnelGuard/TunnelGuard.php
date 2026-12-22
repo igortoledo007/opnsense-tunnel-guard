@@ -25,6 +25,16 @@ class TunnelGuard extends BaseModel
     }
 
     /**
+     * the single peer of an entry's instance, null when it has none or more than one
+     */
+    public function peerOf($tunnel)
+    {
+        $server = (new Server())->getNodeByReference('servers.server.' . (string)$tunnel->instance);
+        $peers = $server !== null ? array_filter(explode(',', (string)$server->peers)) : [];
+        return count($peers) == 1 ? (new Client())->getNodeByReference('clients.client.' . reset($peers)) : null;
+    }
+
+    /**
      * the client tunnels that exist (enabled instance, one peer, with an endpoint)
      * and what is known about each; the entry is null when it was never selected
      */
@@ -114,6 +124,8 @@ class TunnelGuard extends BaseModel
                     $text = gettext('This provider has no post-quantum key exchange: the tunnel would stay blocked.');
                 } elseif ($this->interfaceOf($this->deviceOf($tunnel)) === null) {
                     $text = gettext('Assign and enable the interface of this instance first, the firewall rules need it.');
+                } elseif (($peer = $this->peerOf($tunnel)) !== null && trim((string)$peer->keepalive) == '') {
+                    $text = gettext('Set a persistent keepalive on the peer first: an idle tunnel would stay blocked.');
                 }
                 if ($text !== null) {
                     $messages->appendMessage(new Message($text, $tunnel->__reference . '.killswitch'));

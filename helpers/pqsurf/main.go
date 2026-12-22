@@ -287,7 +287,7 @@ func newClient(conf []byte, rootPEM []byte, server, host, bind string, timeout t
 	return &client{
 		http: &http.Client{Timeout: timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") },
-			Transport: &http.Transport{DialContext: dialer.DialContext, TLSClientConfig: &tls.Config{
+			Transport: &http.Transport{DialContext: dialer.DialContext, TLSClientConfig: &tls.Config{ // NOSONAR: see verify
 				ServerName: host, MinVersion: tls.VersionTLS13,
 				InsecureSkipVerify: true, // authentication is client.verify, on every response
 			}}},
