@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Quantum Lockdown: the two rules that let the key exchange and the gateway monitor out of a closed tunnel matched on
+  the tunnel address as source. The filter sees the packet after outbound NAT, so with NAT on the tunnel they never
+  matched and the tunnel could stay closed. They now match any source.
+  Security note: while a tunnel is closed, forwarded traffic from clients can also reach these two destinations through
+  it (the provider's key exchange port over TCP, and ICMP to the gateway monitor address). Nothing else leaves the
+  tunnel. Limiting the rules to packets from the firewall itself is open work.
+
 ## 0.4.4 - 2026-12-21
 
 - Key exchange: after a failure the next try comes after 30 seconds and the wait doubles up to the retry time of the

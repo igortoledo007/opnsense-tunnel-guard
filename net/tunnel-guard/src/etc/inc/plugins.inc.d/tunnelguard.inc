@@ -39,9 +39,14 @@ function tunnelguard_firewall($fw)
         $fw->registerTable($table, true);
         $manifest = $providers[(string)$tunnel->provider] ?? [];
         $service = (string)$tunnel->service != '' ? (string)$tunnel->service : ($manifest['service'] ?? '');
+        /*
+         * Source is "any": the filter sees the packet after outbound NAT, so a rule on
+         * the tunnel address does not match when NAT rewrites the source. This also lets
+         * forwarded packets reach these two destinations while the gate is closed.
+         */
         $pass = [
             'type' => 'pass', 'direction' => 'out', 'quick' => true, 'interface' => $interface,
-            'ipprotocol' => 'inet', 'from' => '(' . $device . ')', 'statetype' => 'keep'
+            'ipprotocol' => 'inet', 'from' => 'any', 'statetype' => 'keep'
         ];
         if (!empty($manifest['port']) && $service != '') {
             $fw->registerFilterRule(0, $pass + [
