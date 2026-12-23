@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.5 - 2026-12-22
 
 - Quantum Lockdown: the two rules that let the key exchange and the gateway monitor out of a closed tunnel matched on
   the tunnel address as source. The filter sees the packet after outbound NAT, so with NAT on the tunnel they never

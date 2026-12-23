@@ -4,8 +4,8 @@
 # Remove with: pkg delete os-tunnel-guard (untick the tunnels and Apply first).
 
 main() {
-	V=0.4.4
-	SUM=caa594f9a585508aa1cdeb3c44991d04a7a9c224aee424324a2f21d83f9b46db
+	V=0.4.5
+	SUM=3d83a7c8a75956de5050a0f5841a24abe220069a4a8802a7cb6dd44a451614d8
 	BASE=${TG_BASE:-https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V}
 	P=os-tunnel-guard-$V.pkg
 
