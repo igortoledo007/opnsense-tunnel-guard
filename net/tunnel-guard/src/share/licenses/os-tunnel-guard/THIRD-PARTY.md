@@ -482,7 +482,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa
+## google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459
 
 Used by: pqpsk
 
@@ -690,7 +690,7 @@ Apache License
    limitations under the License.
 ```
 
-## google.golang.org/grpc v1.83.2
+## google.golang.org/grpc v1.86.0
 
 Used by: pqpsk
 
@@ -914,7 +914,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-## google.golang.org/protobuf v1.36.11
+## google.golang.org/protobuf v1.36.12
 
 Used by: pqpsk
 

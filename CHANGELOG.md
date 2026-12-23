@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.6 - 2026-12-22
+
+- `pqpsk` (the Mullvad helper): gRPC 1.86.0 (was 1.83.2), with `protobuf` 1.36.12 and the matching `genproto`.
+  A dependency update: no change to the code or to the protocol, and `govulncheck` reported nothing reachable before
+  or after. `pqproton` and `pqsurf` are byte for byte the ones of 0.4.5.
+- OpenSSF Scorecard, `govulncheck` and Dependabot run on the repository; GitHub Actions are pinned by commit.
+- `SECURITY.md`: how to report a vulnerability.
+
 ## 0.4.5 - 2026-12-22
 
 - Quantum Lockdown: the two rules that let the key exchange and the gateway monitor out of a closed tunnel matched on
