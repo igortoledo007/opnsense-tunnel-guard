@@ -1,6 +1,6 @@
 # opnsense-tunnel-guard
 
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=igortoledo007_opnsense-tunnel-guard&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=igortoledo007_opnsense-tunnel-guard)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=igortoledo007_opnsense-tunnel-guard&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=igortoledo007_opnsense-tunnel-guard) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/igortoledo007/opnsense-tunnel-guard/badge)](https://scorecard.dev/viewer/?uri=github.com/igortoledo007/opnsense-tunnel-guard)
 
 OPNsense plugin that watches WireGuard client tunnels, repairs the ones that stop, and negotiates post-quantum
 pre-shared keys with the VPN providers that support it. It adds **VPN: WireGuard: Tunnel Guard** to the web GUI.
