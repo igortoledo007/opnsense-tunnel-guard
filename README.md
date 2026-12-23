@@ -58,7 +58,7 @@ installed by hand. Take a configuration backup first (System: Configuration: Bac
    ```
 
    [install.sh](install.sh) downloads the release package, checks it against the checksum written in the script and
-   installs it (or updates an older version). The same thing by hand:
+   against its Ed25519 [signature](#signature), and installs it (or updates an older version). By hand:
 
    ```sh
    V=0.4.6
@@ -69,8 +69,8 @@ installed by hand. Take a configuration backup first (System: Configuration: Bac
    pkg add ./os-tunnel-guard-$V.pkg
    ```
 
-   The package is not signed; the checksum only proves that the download is complete. To trust nothing but the source,
-   [build it yourself](#build).
+   The checksum only proves that the download is complete; the [signature](#signature) shows who made the package.
+   To trust nothing but the source, [build it yourself](#build).
 
 2. Reload the web GUI and open **VPN: WireGuard: Tunnel Guard**, tab **VPNs**.
 3. Tick **one** tunnel, leave Quantum Lockdown off, press **Apply**. For Proton VPN, paste the certificate (PEM) when asked.
