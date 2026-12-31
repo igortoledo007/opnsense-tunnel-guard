@@ -19,6 +19,8 @@ pre-shared keys with the VPN providers that support it. It adds **VPN: WireGuard
 - **Quantum Lockdown** (optional, per tunnel): blocks the tunnel, in both directions, until a post-quantum key
   negotiated by the plugin is in use. Only the key exchange itself and the ping of the gateway monitor still go out.
 - **Activity**: what was noticed and what was done, also in syslog. Never a key.
+- **System Status** (the indicator next to the user name): a notice when a tunnel stays without its post-quantum key for
+  2 minutes, or loses it 3 times in an hour. For information only; it is not an OPNsense error, please do not report it there.
 
 ![VPNs](screenshots/vpns.png)
 
@@ -61,7 +63,7 @@ installed by hand. Take a configuration backup first (System: Configuration: Bac
    against its Ed25519 [signature](#signature), and installs it (or updates an older version). By hand:
 
    ```sh
-   V=0.4.7
+   V=0.4.8
    cd /tmp
    fetch https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V/os-tunnel-guard-$V.pkg
    fetch https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V/os-tunnel-guard-$V.pkg.sha256

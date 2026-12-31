@@ -9,6 +9,11 @@ WWW: https://github.com/igortoledo007/opnsense-tunnel-guard
 Plugin Changelog
 ================
 
+0.4.8
+
+* Notice in System Status when a tunnel stays without its post-quantum key or keeps losing it
+* Lost keys are logged, with what happened just before
+
 0.4.7
 
 * Detect a route to the server that leads into the tunnel itself; repair a stale one from the Monitor tab, after confirmation

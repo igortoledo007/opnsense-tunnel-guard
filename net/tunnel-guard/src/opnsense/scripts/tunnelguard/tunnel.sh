@@ -29,9 +29,10 @@ DOWN=$TG_RUN/$dev.down          # "since last-recreate attempts" while there is 
 [ -r "$P/manifest" ] || { state failed "unknown provider $provider"; exit 0; }
 [ -r "$conf" ] || { state down "instance has no configuration (disabled?)"; exit 0; }
 ifconfig "$dev" >/dev/null 2>&1 || { state down "interface not present"; exit 0; }
-static_psk "$dev" && { state skipped "a static pre-shared key is configured on the peer"; exit 0; }
+static_psk "$dev" && { forget_losses; state skipped "a static pre-shared key is configured on the peer"; exit 0; }
 n=$(wg show "$dev" peers | grep -c .)
 if [ "$n" -eq 0 ]; then
+	[ ! -e "$TG_RUN/$dev.mark" ] || lost "the peer was removed, $(lost_why)"
 	event action "no peer on the interface: loading the configuration"
 	classical; state classical "peer was missing, loaded again"
 	exit 0
@@ -49,7 +50,7 @@ if [ "$(psk_of "$dev")" != "(none)" ]; then
 			exit 0
 		fi
 		applied=$(num "$(cut -d ' ' -f 2 "$TG_RUN/$dev.mark")" "$t")
-		[ "$h" -ge "$applied" ] && gate_open
+		[ "$h" -ge "$applied" ] && gate_open && has_key
 		[ "$RENEW" -gt 0 ] && [ $((t - applied)) -ge "$RENEW" ] || exit 0
 		renewing=1
 	elif [ "$h" -eq 0 ] && ! ours; then
@@ -59,6 +60,7 @@ if [ "$(psk_of "$dev")" != "(none)" ]; then
 		[ $((t - since)) -ge "$STALE" ] || exit 0
 	fi
 	if [ -z "$renewing" ]; then
+		! ours || lost "$seen, starting over"
 		event action "key set and $seen: recreating the peer (back to classical)"
 		classical; echo "$t $t 1" > "$DOWN"
 		state classical "$seen with the key, peer recreated"
@@ -66,6 +68,7 @@ if [ "$(psk_of "$dev")" != "(none)" ]; then
 	fi
 else
 	gate_close "no post-quantum key"
+	[ ! -e "$TG_RUN/$dev.mark" ] || lost "$(lost_why)"
 	unmark
 	if [ "$h" -eq 0 ] || [ "$age" -gt 180 ]; then
 		# Tunnel down without a key. The stand-alone scripts left here silently
@@ -177,6 +180,7 @@ rm -f "$T/psk" "$T/key" "$T/conf" "$T/out"; psk=; key=
 if wait_hs "$t0" "$WAIT" && hs=$(($(ms) - h0)) && ours; then
 	rm -f "$FAIL"
 	gate_open
+	has_key
 	event ok "post-quantum key active${node:+ ($node)}: $detail, key exchange in ${took} ms, handshake ${hs} ms later"
 	state active "$detail" "$node" "$took" "$hs"
 else

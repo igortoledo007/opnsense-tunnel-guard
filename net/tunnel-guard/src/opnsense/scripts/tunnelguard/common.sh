@@ -50,7 +50,42 @@ static_psk() { grep -qi '^PresharedKey' "$WG_ETC/$1.conf"; }
 # The mark holds the hash of the key we negotiated and when. "Has a key" is not
 # "has OUR key": another tool, or a static key, may have put one there.
 mark() { printf '%s %s\n' "$(hash_of "$1")" "$2" > "$TG_RUN/$dev.mark"; }
-unmark() { rm -f "${TG_RUN:?}/${dev:?}.mark"; }
+unmark() { rm -f "${TG_RUN:?}/${dev:?}.mark"; no_key; }
+
+# Key losses, for the activity list and the notice in System Status (TunnelGuardStatus.php):
+#   $TG_DB/<wgX>.had      this tunnel has had a key of ours (kept over a reboot)
+#   $TG_RUN/<wgX>.nokey   since when it is without one
+#   $TG_RUN/<wgX>.losses  when it was lost without us taking it away, one time per line
+#   $TG_DB/<wgX>.often    "time count" of the last time it was lost LOST_MAX times in an hour
+LOST_MAX=3
+no_key() { [ ! -e "$TG_DB/$dev.had" ] || [ -e "$TG_RUN/$dev.nokey" ] || now > "$TG_RUN/$dev.nokey"; }
+has_key() {
+	[ -e "$TG_DB/$dev.had" ] || : > "$TG_DB/$dev.had"
+	[ -e "$TG_RUN/$dev.nokey" ] || return 0
+	event ok "post-quantum key back after $(($(now) - $(num "$(cat "$TG_RUN/$dev.nokey")" "$(now)")))s"
+	rm -f "$TG_RUN/$dev.nokey" "$TG_RUN/$dev.nokey.seen"
+}
+forget_losses() { rm -f "${TG_RUN:?}/${dev:?}.nokey" "$TG_RUN/$dev.nokey.seen" "$TG_RUN/$dev.losses" "${TG_DB:?}/$dev.had" "$TG_DB/$dev.often"; }
+# recent <file> <text>: the text, if the file was written in the last 3 minutes
+recent() {
+	_a=$(($(now) - $(num "$(stat -f %m "$1" 2>/dev/null)" 0)))
+	[ "$_a" -gt 180 ] || echo "$2 ${_a}s before"
+}
+# lost <why>: the key went away and it was not our doing. Before unmark.
+lost() {
+	_l=$TG_RUN/$dev.losses; _when=$(now)
+	event detect "post-quantum key lost: $1"
+	{ awk -v t="$_when" '$1 > t - 3600 && $1 <= t' "$_l" 2>/dev/null; echo "$_when"; } > "$_l.tmp" && mv "$_l.tmp" "$_l"
+	_n=$(grep -c . "$_l")
+	[ "$_n" -lt "$LOST_MAX" ] || echo "$_when $_n" > "$TG_DB/$dev.often"
+	[ "$_n" -ne "$LOST_MAX" ] || event detect "post-quantum key lost $_n times in an hour"
+}
+# what is known about a key that something else removed; a coincidence in time, not a proof
+lost_why() {
+	_c=$(recent "$WG_ETC/$dev.conf" "the WireGuard configuration was written")
+	_r=$(recent "$TG_RUN/wan.changed" "the default route changed")
+	echo "${_c}${_c:+${_r:+, }}${_r}" | sed 's/^$/cause unknown/'
+}
 ours() {
 	_k=$(psk_of "$dev")
 	[ "$_k" != "(none)" ] && [ -r "$TG_RUN/$dev.mark" ] && [ "$(hash_of "$_k")" = "$(cut -d ' ' -f 1 "$TG_RUN/$dev.mark")" ]

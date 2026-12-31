@@ -24,6 +24,7 @@ give_back() {
 		classical
 	fi
 	for _x in mark fail down state loop; do rm -f "${TG_RUN:?}/${dev:?}.$_x"; done
+	forget_losses
 }
 
 case ${1:-} in

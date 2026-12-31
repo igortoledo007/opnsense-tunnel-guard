@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.8 - 2026-12-31
+
+- A post-quantum key that goes away without the plugin taking it is logged as `post-quantum key lost`, with what
+  happened in the 3 minutes before (the WireGuard configuration was written, the default route changed) or `cause
+  unknown`. It is a coincidence in time, not a proof. `post-quantum key back after Ns` closes it, counted from the detection.
+- Notice in System Status, the indicator next to the user name:
+  - warning: a tunnel that had a key has been without one for 2 minutes. It goes away when the key is back.
+  - notice: the key was lost 3 times in an hour. It stays until dismissed.
+  - It is for information only: nothing is collected or sent, and the text asks not to report it to OPNsense.
+  - A dismissed notice comes back with the next loss. No notice while the WAN is down or for a disabled instance.
+- The Monitor tab shows the key losses of the last hour.
+- The three helpers are byte for byte the ones of 0.4.7. The third-party notice in the package has the right versions again.
+- Going back to 0.4.7 with `pkg add -f` leaves one file behind, delete it by hand:
+  `/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/TunnelGuardStatus.php`.
+- Not tested: a real WAN failover (the change of route was simulated) and IPv6 endpoints.
+
 ## 0.4.7 - 2026-12-31
 
 - Detects a route to the VPN server that leads into the tunnel itself. It happens when the address of the server was

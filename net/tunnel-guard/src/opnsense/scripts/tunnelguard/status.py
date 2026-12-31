@@ -85,6 +85,8 @@ for line in lines(f'{ETC}/tunnelguard.conf'):
     record['cert_other_key'] = bool(record['client_key'] and record['cert_days'] is not None
                                     and record['client_key'] != cert_key(device))
     record['loop'] = loop.look(device)
+    # times the key went away in the last hour without the plugin taking it
+    record['losses'] = sum(1 for x in lines(f'{RUN}/{device}.losses') if x.isdigit() and 0 <= now - int(x) < 3600)
     if state.get('time', '').isdigit():
         record['result_time'] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(int(state['time'])))
     for item in peers.get(device, []):

@@ -27,6 +27,7 @@
             asking: "{{ lang._('asking the server...') }}", confirmed: "{{ lang._('confirmed by') }}", guessed: "{{ lang._('by its addresses, not confirmed by the server') }}",
             unknown: "{{ lang._('provider not recognised') }}",
             unwatched: "{{ lang._('not watched') }}", static_key: "{{ lang._('has a static pre-shared key, cannot be managed') }}",
+            losses: "{{ lang._('Key losses in the last hour') }}",
             scripts: "{{ lang._('managed by the stand-alone scripts; they let go of it when you tick it') }}", no_pq: "{{ lang._('not available') }}",
             need_cert: "{{ lang._('Client certificate of this tunnel, issued by the provider with the post-quantum option (PEM)') }}",
             no_vpn: "{{ lang._('There is no WireGuard client tunnel.') }}", not_saved: "{{ lang._('Not saved') }}",
@@ -164,6 +165,7 @@
                         sub.append(node(r.pq ? 'ok' : 'warn', L.key, r.pq ? L.active + (r.key_age !== null ? ' · ' + age(r.key_age) : '') : L.inactive));
                     }
                     /* how long the post-quantum exchange with the server took, network included */
+                    if (r.negotiate && r.losses > 0) { sub.append(node(r.losses > 2 ? 'warn' : 'off', L.losses, String(r.losses))); }
                     if (r.pq && r.result === 'active' && r.negotiate_ms !== null) {
                         sub.append(node('off', L.took, r.negotiate_ms + ' ms' + (r.handshake_ms !== null ? ' · ' + L.took_hs + ' ' + r.handshake_ms + ' ms ' + L.later : '')));
                     }

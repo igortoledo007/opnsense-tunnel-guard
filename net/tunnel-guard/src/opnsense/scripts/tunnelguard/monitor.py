@@ -95,6 +95,18 @@ def tunnels():
     return result
 
 
+def note_route(wan, old):
+    """the time of the last change of the default route: tunnel.sh names it when a key was lost just after"""
+    new = [wan.get('device'), wan.get('gateway')]
+    if wan.get('device') and old and old != new:
+        try:
+            with open(f'{RUN}/wan.changed', 'w') as handle:
+                handle.write(f'{int(time.time())}\n')
+        except OSError:
+            pass
+    return new if wan.get('device') else old
+
+
 def strict():
     return [x.split()[1] for x in read(ETC).splitlines() if re.fullmatch(r'strict wg[0-9]+', x.strip())]
 
@@ -237,6 +249,7 @@ def one_pass(state):
     # the gateway check is the expensive one: only when it matters, or once a minute
     if sick or time.time() - wan_time >= 60:
         wan, wan_time = look_wan(), time.time()
+        state['route'] = note_route(wan, state.get('route'))
         if any(h not in ('absent', 'down') for h in health.values()):
             wan['status'] = 'up'        # a tunnel with a live handshake proves it
         if wan['status'] != last_wan and (last_wan or wan['status'] == 'down'):
