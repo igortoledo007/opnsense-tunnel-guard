@@ -30,6 +30,17 @@
             scripts: "{{ lang._('managed by the stand-alone scripts; they let go of it when you tick it') }}", no_pq: "{{ lang._('not available') }}",
             need_cert: "{{ lang._('Client certificate of this tunnel, issued by the provider with the post-quantum option (PEM)') }}",
             no_vpn: "{{ lang._('There is no WireGuard client tunnel.') }}", not_saved: "{{ lang._('Not saved') }}",
+            loop: "{{ lang._('Route to the server') }}",
+            loop_stale: "{{ lang._('leads into the tunnel itself, so no handshake can leave. It is a leftover: nothing in the configuration asks for it') }}",
+            loop_configured: "{{ lang._('leads into the tunnel itself, so no handshake can leave. A gateway monitoring address, a DNS server or a static route asks for it: change it there, never use the address of the server') }}",
+            loop_network: "{{ lang._('leads into the tunnel itself through a network or default route: add a static route to the server through the WAN') }}",
+            loop_unknown: "{{ lang._('leads into the tunnel itself; the configuration could not be read') }}",
+            loop_fix: "{{ lang._('Repair the route') }}",
+            loop_confirm: "{{ lang._('This route will be deleted and the peer recreated. The interface is not restarted and the other tunnels are not touched.') }}",
+            cert_other: "{{ lang._('Client certificate: belongs to another WireGuard key, no post-quantum key can be negotiated') }}",
+            cert_fix: "{{ lang._('Replace the certificate') }}",
+            cert_how: "{{ lang._('Ask the provider for a certificate with the post-quantum option for this Ed25519 public key, then paste it here (PEM).') }}",
+            cert_apply: "{{ lang._('Save and apply') }}", cancel: "{{ lang._('Cancel') }}", failed: "{{ lang._('Not done') }}",
             recreate: "{{ lang._('Recreate the peer and negotiate again') }}",
             confirm: "{{ lang._('The tunnel stops for some seconds and uses the classical handshake until a new key is negotiated. The interface is not restarted. Continue?') }}"
         };
@@ -55,6 +66,49 @@
             $('#tg-read').text(good ? L.read + ' ' + new Date(good).toLocaleTimeString() : '').toggleClass('text-danger', old);
             $('#tg-lost').toggle(old);
             $('#tg-tree').css('opacity', old ? .5 : 1);
+        };
+        const complain = function(messages) {
+            const text = $('<div></div>');
+            messages.forEach(function(m) { text.append($('<p></p>').text(m)); });
+            BootstrapDialog.show({type: BootstrapDialog.TYPE_WARNING, title: L.failed, message: text});
+        };
+        const button = function(text, action) {
+            return $('<button type="button" class="btn btn-xs btn-primary"></button>').text(text).on('click', action);
+        };
+        /* the only things here that change something: both show what will be done and wait for the answer */
+        const reroute = function(r) {
+            const text = $('<div style="overflow-wrap:anywhere"></div>').append($('<p></p>').append($('<code></code>').text(r.loop.address + ' → ' + r.loop.gateway + ' (' + r.device + ')')),
+                $('<p></p>').text(L.loop_confirm));
+            BootstrapDialog.confirm({title: L.loop_fix + ': ' + r.name, message: text, type: BootstrapDialog.TYPE_WARNING, callback: function(ok) {
+                if (!ok) { return; }
+                ajaxCall('/api/tunnelguard/service/reroute/' + r.device, {}, function(answer) {
+                    if (!answer || answer.status !== 'ok') { complain([(answer && answer.status_msg) || L.failed]); }
+                    tree();
+                });
+            }});
+        };
+        const certificate = function(r) {
+            const area = $('<textarea rows="8" class="form-control" style="max-width:100%"></textarea>').attr('aria-label', L.need_cert);
+            const text = $('<div style="overflow-wrap:anywhere"></div>').append($('<p></p>').text(L.cert_how), $('<p></p>').append($('<code></code>').text(r.client_key)), area);
+            BootstrapDialog.show({title: L.cert_fix + ': ' + r.name, message: text, buttons: [
+                {label: L.cancel, action: function(d) { d.close(); }},
+                {label: L.cert_apply, cssClass: 'btn-primary', action: function(d) {
+                    this.disable();
+                    const save = this;
+                    ajaxCall('/api/tunnelguard/settings/certificate/' + r.device, {cert: area.val()}, function(answer) {
+                        if (!answer || answer.result !== 'saved') {
+                            save.enable();
+                            complain((answer && answer.errors) || [L.not_saved]);
+                            return;
+                        }
+                        ajaxCall('/api/tunnelguard/service/reconfigure', {}, function(applied) {
+                            d.close();
+                            if (!applied || applied.status !== 'ok') { complain([(applied && applied.status_msg) || L.failed]); }
+                            setTimeout(tree, 3000);
+                        });
+                    });
+                }}
+            ]});
         };
         const worst = function(levels) {
             return ['bad', 'warn', 'ok'].find(function(l) { return levels.indexOf(l) >= 0; }) || 'off';
@@ -91,6 +145,8 @@
                     const gate = r.gate === 'open' && !r.pq ? 'nokey' : r.gate;
                     if (gate) { levels.push({open: 'ok', closed: 'warn', missing: 'bad', nokey: 'bad', unapplied: 'bad'}[gate]); }
                     if (r.cert_days !== null) { levels.push(r.cert_days > 30 ? 'ok' : (r.cert_days > 0 ? 'warn' : 'bad')); }
+                    const loop = r.loop && r.loop.kind;
+                    if (loop || r.cert_other_key) { levels.push('bad'); }
                     const li = node(worst(levels), r.name, r.device + ' · ' + r.provider + (r.node ? ' · ' + r.node : ''));
                     li.append($('<button type="button" class="btn btn-xs btn-default"><span class="fa fa-refresh fa-fw"></span></button>')
                         .attr('title', L.recreate).attr('aria-label', L.recreate).on('click', function() {
@@ -99,6 +155,11 @@
                             }});
                         }));
                     const sub = $('<ul></ul>').append(node(up ? 'ok' : 'bad', L.handshake, age(r.handshake_age)));
+                    if (loop) {
+                        const line = node('bad', L.loop, r.loop.address + ' → ' + r.loop.gateway + ' · ' + L['loop_' + loop]);
+                        if (loop === 'stale') { line.append(button(L.loop_fix, function() { reroute(r); })); }
+                        sub.append(line);
+                    }
                     if (r.negotiate) {
                         sub.append(node(r.pq ? 'ok' : 'warn', L.key, r.pq ? L.active + (r.key_age !== null ? ' · ' + age(r.key_age) : '') : L.inactive));
                     }
@@ -109,7 +170,9 @@
                     if (gate) {
                         sub.append(node({open: 'ok', closed: 'warn', missing: 'bad', nokey: 'bad', unapplied: 'bad'}[gate], L.gate, L['gate_' + gate]));
                     }
-                    if (r.cert_days !== null) {
+                    if (r.cert_other_key) {
+                        sub.append(node('bad', L.cert_other).append(button(L.cert_fix, function() { certificate(r); })));
+                    } else if (r.cert_days !== null) {
                         sub.append(node(r.cert_days > 30 ? 'ok' : (r.cert_days > 0 ? 'warn' : 'bad'), L.cert, String(r.cert_days)));
                     }
                     if (r.result) {

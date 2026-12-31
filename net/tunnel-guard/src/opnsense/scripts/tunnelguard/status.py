@@ -4,11 +4,14 @@
 """One JSON record per managed tunnel. `wg show dump` has the private and the
 pre-shared keys: only "is OUR key in use" leaves this script, never a key."""
 import hashlib
+import base64
 import json
 import os
 import re
 import subprocess
 import time
+
+import loop
 
 ETC = '/usr/local/etc/tunnelguard'
 RUN = '/var/run/tunnelguard'
@@ -41,6 +44,20 @@ def run(*args):
         return ''
 
 
+def client_key(device):
+    """Ed25519 public key a Proton VPN certificate of this instance must have (base64). Public."""
+    return run('/usr/local/libexec/tunnelguard/pqproton', '-wg-key', f'/usr/local/etc/wireguard/{device}.conf',
+               '-print-pubkey=raw').strip()
+
+
+def cert_key(device):
+    pem = run('/usr/bin/openssl', 'x509', '-in', f'{ETC}/certs/{device}.pem', '-noout', '-pubkey')
+    try:
+        return base64.b64encode(base64.b64decode(''.join(x for x in pem.splitlines() if '---' not in x))[-32:]).decode()
+    except ValueError:
+        return ''
+
+
 now = int(time.time())
 strict = {x.split()[1] for x in lines(f'{ETC}/tunnelguard.conf') if re.fullmatch(r'strict wg[0-9]+', x.strip())}
 rules = run('/sbin/pfctl', '-q', '-s', 'rules')
@@ -63,6 +80,11 @@ for line in lines(f'{ETC}/tunnelguard.conf'):
               'detail': state.get('detail', ''), 'result_time': '', 'gate': None,
               'negotiate_ms': int(state['negotiate_ms']) if state.get('negotiate_ms', '').isdigit() else None,
               'handshake_ms': int(state['handshake_ms']) if state.get('handshake_ms', '').isdigit() else None}
+    # the certificate is bound to the WireGuard key: a new key makes it useless
+    record['client_key'] = client_key(device) if parts[2] == 'proton' else ''
+    record['cert_other_key'] = bool(record['client_key'] and record['cert_days'] is not None
+                                    and record['client_key'] != cert_key(device))
+    record['loop'] = loop.look(device)
     if state.get('time', '').isdigit():
         record['result_time'] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(int(state['time'])))
     for item in peers.get(device, []):

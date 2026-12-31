@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.7 - 2026-12-31
+
+- Detects a route to the VPN server that leads into the tunnel itself. It happens when the address of the server was
+  used as the gateway monitoring address: OPNsense adds a host route for it through the tunnel and keeps the route
+  after the address is changed. No handshake can leave from then on.
+  - The Monitor tab names it. **Repair the route** deletes it and recreates the peer, after a confirmation that shows
+    the route. The interface is not restarted.
+  - The button is there only when no gateway monitor, DNS server or static route asks for the route. Otherwise the
+    page says to change it there, because it would come back. The address is never taken from the request.
+  - The peer is no longer recreated every few minutes while the route makes a handshake impossible.
+- Detects a Proton VPN client certificate that belongs to another WireGuard key, as after a new key on the instance.
+  **Replace the certificate** shows the public key to request it for and refuses a certificate of another key.
+- The three helpers are byte for byte the ones of 0.4.6.
+- Known: the third-party notice inside the package shows the 0.4.5 versions of gRPC, protobuf and genproto; the one in
+  this repository is right.
+- Not tested: the route check with an IPv6 endpoint.
+
 ## 0.4.6 - 2026-12-22
 
 - `pqpsk` (the Mullvad helper): gRPC 1.86.0 (was 1.83.2), with `protobuf` 1.36.12 and the matching `genproto`.

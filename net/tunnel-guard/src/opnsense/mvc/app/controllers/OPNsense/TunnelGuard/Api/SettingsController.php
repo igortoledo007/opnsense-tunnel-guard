@@ -86,6 +86,46 @@ class SettingsController extends ApiMutableModelControllerBase
     }
 
     /**
+     * replace the client certificate of one managed tunnel. It must belong to the
+     * WireGuard key in use; the caller applies the configuration afterwards.
+     */
+    public function certificateAction($device = null)
+    {
+        if (!$this->request->isPost() || !preg_match('/^wg[0-9]{1,5}$/', (string)$device)) {
+            return ['result' => 'failed'];
+        }
+        $pem = trim((string)$this->request->getPost('cert'));
+        $status = json_decode((new Backend())->configdRun('tunnelguard status') ?? '', true);
+        $records = array_column($status['records'] ?? [], null, 'device');
+        $wanted = $records[$device]['client_key'] ?? '';
+        if ($wanted == '') {
+            return ['result' => 'failed', 'errors' => [gettext('The key of this tunnel could not be read.')]];
+        }
+        $public = @openssl_pkey_get_public($pem);
+        $details = $public !== false ? openssl_pkey_get_details($public) : false;
+        if ($details === false || strpos($pem, 'BEGIN CERTIFICATE') === false) {
+            return ['result' => 'failed', 'errors' => [gettext('A single certificate in PEM format is expected.')]];
+        }
+        $der = base64_decode(preg_replace('/-----[^-]+-----|\s/', '', $details['key']));
+        if (base64_encode(substr($der, -32)) !== $wanted) {
+            return ['result' => 'failed', 'errors' => [gettext('This certificate belongs to another key. Nothing was changed.')]];
+        }
+        Config::getInstance()->lock();
+        $model = $this->getModel();
+        foreach ($model->tunnels->tunnel->iterateItems() as $tunnel) {
+            if ($model->deviceOf($tunnel) === $device) {
+                $tunnel->cert = $pem;
+                $errors = [];
+                foreach ($model->performValidation() as $message) {
+                    $errors[] = $message->getMessage();
+                }
+                return count($errors) > 0 ? ['result' => 'failed', 'errors' => $errors] : $this->save();
+            }
+        }
+        return ['result' => 'failed'];
+    }
+
+    /**
      * the existing VPNs, to be ticked
      */
     public function vpnsAction()

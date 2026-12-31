@@ -5,6 +5,7 @@
 # run.sh run [wgX]        one pass over the tunnels, or over one (the monitor, "Check now")
 # run.sh configure        export certificates, give back tunnels no longer listed
 # run.sh classical <wgX>  recreate the peer of one managed tunnel
+# run.sh reroute <wgX>    delete a stale route that leads to the server through the tunnel itself
 # run.sh release          give every tunnel back (before removing the package)
 #
 # Always called through configd under one lock (actions_tunnelguard.conf). The
@@ -22,7 +23,7 @@ give_back() {
 		event action "$2: recreating the peer (back to classical)"
 		classical
 	fi
-	for _x in mark fail down state; do rm -f "${TG_RUN:?}/${dev:?}.$_x"; done
+	for _x in mark fail down state loop; do rm -f "${TG_RUN:?}/${dev:?}.$_x"; done
 }
 
 case ${1:-} in
@@ -87,8 +88,31 @@ classical)
 	classical; rm -f "$TG_RUN/$dev.fail"
 	state classical "peer recreated on request"
 	;;
+reroute)
+	# only on request, from the page. The address is never taken from the caller: it is
+	# looked up again here, and only a route that nothing in the configuration asks for goes.
+	case ${2:-} in wg[0-9]*) ;; *) exit 64 ;; esac
+	case ${2#wg} in *[!0-9]*) exit 64 ;; esac
+	listed "$2" || exit 1
+	dev=$2
+	read -r kind addr gw <<-EOF
+	$(loop_of "$dev")
+	EOF
+	[ "$kind" = stale ] || { event info "route repair requested, but there is no stale route to delete"; exit 3; }
+	case $addr in *:*) af=-inet6 ;; *) af=-inet ;; esac
+	route -n delete "$af" -host "$addr" >/dev/null 2>&1
+	if [ -n "$(loop_of "$dev")" ]; then
+		event error "the route to $addr through the tunnel could not be deleted"
+		exit 4
+	fi
+	event action "on request: deleted the stale route to the server $addr through the tunnel itself ($gw)"
+	rm -f "$TG_RUN/$dev.fail" "$TG_RUN/$dev.down" "$TG_RUN/$dev.loop"
+	static_psk "$dev" && exit 0
+	classical
+	state classical "stale route deleted, peer recreated"
+	;;
 *)
-	echo "usage: $0 run | configure | classical <wgX> | release" >&2
+	echo "usage: $0 run | configure | classical <wgX> | reroute <wgX> | release" >&2
 	exit 64
 	;;
 esac

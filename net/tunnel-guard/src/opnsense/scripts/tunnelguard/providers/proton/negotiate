@@ -11,6 +11,10 @@ die() { echo "$1" >&2; exit 1; }
 [ -x "$BIN" ] || die "helper pqproton not found"
 [ -r "$TG_CERT" ] || die "no client certificate for this tunnel"
 [ -r "$TG_CA" ] || die "no Proton VPN root certificates"
+# after a new WireGuard key the old certificate is useless, and the agent does not say why
+mine=$("$BIN" -wg-key "$TG_CONF" -print-pubkey=raw 2>/dev/null)
+theirs=$(openssl x509 -in "$TG_CERT" -noout -pubkey 2>/dev/null | openssl pkey -pubin -outform DER 2>/dev/null | tail -c 32 | openssl base64 -A)
+[ -z "$mine" ] || [ "$mine" = "$theirs" ] || die "the client certificate belongs to another WireGuard key"
 if [ "$TG_FIB" -gt 0 ]; then
 	[ "$(sysctl -n net.fibs)" -gt "$TG_FIB" ] || sysctl net.fibs=$((TG_FIB + 1)) >/dev/null
 	setfib "$TG_FIB" route -n get -host "$AGENT" 2>/dev/null | grep -q "interface: $TG_DEV\$" || {

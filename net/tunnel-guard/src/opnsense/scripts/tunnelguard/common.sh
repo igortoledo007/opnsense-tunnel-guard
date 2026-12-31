@@ -99,6 +99,12 @@ gate_open() {
 	event ok "lockdown: traffic released, post-quantum key in use"
 }
 
+# loop_of <wgX>: "kind address gateway" when the route to the server leads into the
+# tunnel itself, nothing otherwise (see loop.py)
+loop_of() {
+	"$DIR/loop.py" "$1" | sed -n 's/^{"address": "\([^"]*\)", "gateway": "\([^"]*\)", "kind": "\([^"]*\)"}$/\3 \1 \2/p'
+}
+
 # wait_hs <since> <seconds>
 wait_hs() {
 	_i=0

@@ -61,7 +61,7 @@ installed by hand. Take a configuration backup first (System: Configuration: Bac
    against its Ed25519 [signature](#signature), and installs it (or updates an older version). By hand:
 
    ```sh
-   V=0.4.6
+   V=0.4.7
    cd /tmp
    fetch https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V/os-tunnel-guard-$V.pkg
    fetch https://github.com/igortoledo007/opnsense-tunnel-guard/releases/download/v$V/os-tunnel-guard-$V.pkg.sha256

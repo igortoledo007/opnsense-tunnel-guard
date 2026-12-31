@@ -76,6 +76,15 @@ else
 		fi
 		read -r since last tries < "$DOWN"
 		since=$(num "$since" "$t"); last=$(num "$last" 0); tries=$(num "$tries" 0)
+		loop=$(loop_of "$dev")
+		if [ -n "$loop" ]; then
+			# recreating the peer cannot help: the handshake never leaves the firewall
+			[ -e "$TG_RUN/$dev.loop" ] || event detect "the route to the server leads into the tunnel itself (${loop#* }): see the Monitor tab"
+			: > "$TG_RUN/$dev.loop"
+			state down "the route to the server leads into the tunnel itself"
+			exit 0
+		fi
+		rm -f "$TG_RUN/$dev.loop"
 		if [ "$(keepalive_of "$dev")" = off ]; then
 			state down "no handshake; set a keepalive on the peer, an idle tunnel cannot be told from a dead one"
 		elif { [ $((t - since)) -ge "$STALE" ] || { [ "$h" -gt 0 ] && [ "$age" -ge "$STALE" ]; }; } && [ $((t - last)) -ge "$RETRY" ]; then
@@ -90,7 +99,7 @@ else
 		exit 0
 	fi
 	if [ -e "$DOWN" ]; then
-		event ok "tunnel is up again"; rm -f "$DOWN"
+		event ok "tunnel is up again"; rm -f "$DOWN" "$TG_RUN/$dev.loop"
 		# a negotiation that failed over a dead tunnel says nothing about a live one.
 		# Not after a failed apply: that one took the tunnel down itself, and would loop.
 		[ "$(cut -d ' ' -f 3 "$FAIL" 2>/dev/null)" != n ] || rm -f "$FAIL"

@@ -9,6 +9,12 @@ WWW: https://github.com/igortoledo007/opnsense-tunnel-guard
 Plugin Changelog
 ================
 
+0.4.7
+
+* Detect a route to the server that leads into the tunnel itself; repair a stale one from the Monitor tab, after confirmation
+* Detect a client certificate that belongs to another WireGuard key; replace it from the Monitor tab
+* Stop recreating the peer while the route makes a handshake impossible
+
 0.4.4
 
 * Key exchange: retry 30 seconds after a failure, doubling up to the retry time

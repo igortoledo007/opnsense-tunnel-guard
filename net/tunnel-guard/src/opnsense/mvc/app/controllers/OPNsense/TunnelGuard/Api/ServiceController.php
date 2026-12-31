@@ -74,6 +74,26 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
+     * delete the stale route that leads to the server of one tunnel through the tunnel
+     * itself, then recreate the peer. The backend finds the route; no address is accepted here.
+     */
+    public function rerouteAction($device = null)
+    {
+        if (!$this->request->isPost() || !preg_match('/^wg[0-9]{1,5}$/', (string)$device)) {
+            return ['status' => 'failed'];
+        }
+        $result = trim((new Backend())->configdpRun('tunnelguard reroute', [$device]) ?? '');
+        if ($result === 'OK') {
+            return ['status' => 'ok'];
+        } elseif (strpos($result, 'Error (3)') !== false) {
+            return ['status' => 'failed', 'status_msg' => gettext('There is no stale route any more, or the configuration asks for it.')];
+        } elseif (strpos($result, 'Error (4)') !== false) {
+            return ['status' => 'failed', 'status_msg' => gettext('The route could not be deleted.')];
+        }
+        return ['status' => 'failed', 'status_msg' => gettext('The tunnels are being checked, try again in a minute.')];
+    }
+
+    /**
      * the tree: WAN, tunnels and what the monitor knows; keys never leave the backend
      */
     public function treeAction()
